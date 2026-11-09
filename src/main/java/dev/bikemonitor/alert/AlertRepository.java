@@ -1,0 +1,135 @@
+package dev.bikemonitor.alert;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.time.OffsetDateTime;
+import java.util.List;
+
+@Repository
+public class AlertRepository {
+
+    /** kind is "new" or "price_drop"; oldPrice is set only for price drops. */
+    public record Candidate(
+            long id,
+            String kind,
+            String url,
+            String title,
+            BigDecimal price,
+            BigDecimal oldPrice,
+            String currency,
+            String city,
+            List<String> params,
+            String description,
+            String category,
+            boolean detailsFetched) {
+    }
+
+    private static final String NEW_SQL = """
+            SELECT l.id, 'new' AS kind, l.url, l.title, l.price, CAST(NULL AS numeric) AS old_price,
+                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, l.category,
+                   (l.details_fetched_at IS NOT NULL) AS details_fetched
+              FROM listing l
+             WHERE l.status = 'active'
+               AND l.category IN (:cats)
+               AND l.first_seen > :cutoff
+               AND NOT EXISTS (SELECT 1 FROM notification n WHERE n.listing_id = l.id AND n.kind = 'new')
+             ORDER BY l.first_seen
+            """;
+
+    private static final String DROP_SQL = """
+            WITH ranked AS (
+                SELECT listing_id, price, seen_at,
+                       ROW_NUMBER() OVER (PARTITION BY listing_id ORDER BY seen_at DESC, id DESC) AS rn
+                  FROM price_history
+                 WHERE price IS NOT NULL
+            )
+            SELECT l.id, 'price_drop' AS kind, l.url, l.title, cur.price AS price, prev.price AS old_price,
+                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, l.category,
+                   (l.details_fetched_at IS NOT NULL) AS details_fetched
+              FROM listing l
+              JOIN ranked cur  ON cur.listing_id = l.id AND cur.rn = 1
+              JOIN ranked prev ON prev.listing_id = l.id AND prev.rn = 2
+             WHERE l.status = 'active'
+               AND l.category IN (:cats)
+               AND cur.seen_at > :cutoff
+               AND cur.price < prev.price * (1 - CAST(:pct AS numeric) / 100)
+               AND NOT EXISTS (SELECT 1 FROM notification n
+                                WHERE n.listing_id = l.id AND n.kind = 'price_drop' AND n.price = cur.price)
+             ORDER BY cur.seen_at
+            """;
+
+    private final JdbcClient jdbc;
+    private final ObjectMapper mapper;
+
+    public AlertRepository(JdbcClient jdbc, ObjectMapper mapper) {
+        this.jdbc = jdbc;
+        this.mapper = mapper;
+    }
+
+    public List<Candidate> newListings(List<String> categories, OffsetDateTime cutoff) {
+        if (categories.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(NEW_SQL)
+                .param("cats", categories)
+                .param("cutoff", cutoff)
+                .query(this::map)
+                .list();
+    }
+
+    public List<Candidate> priceDrops(List<String> categories, OffsetDateTime cutoff, int minPercent) {
+        if (categories.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(DROP_SQL)
+                .param("cats", categories)
+                .param("cutoff", cutoff)
+                .param("pct", BigDecimal.valueOf(minPercent))
+                .query(this::map)
+                .list();
+    }
+
+    public void recordSent(Candidate c, OffsetDateTime now) {
+        jdbc.sql("INSERT INTO notification (listing_id, kind, price, sent_at) VALUES (:id, :kind, :price, :now)")
+                .param("id", c.id())
+                .param("kind", c.kind())
+                .param("price", c.price(), Types.NUMERIC)
+                .param("now", now)
+                .update();
+    }
+
+    private Candidate map(ResultSet rs, int rowNum) throws SQLException {
+        return new Candidate(
+                rs.getLong("id"),
+                rs.getString("kind"),
+                rs.getString("url"),
+                rs.getString("title"),
+                rs.getBigDecimal("price"),
+                rs.getBigDecimal("old_price"),
+                rs.getString("currency"),
+                rs.getString("city"),
+                parseParams(rs.getString("params")),
+                rs.getString("description"),
+                rs.getString("category"),
+                rs.getBoolean("details_fetched"));
+    }
+
+    private List<String> parseParams(String json) {
+        if (json == null) {
+            return List.of();
+        }
+        try {
+            return mapper.readValue(json, new TypeReference<List<String>>() { });
+        } catch (JsonProcessingException e) {
+            return List.of();
+        }
+    }
+}

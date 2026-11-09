@@ -1,0 +1,62 @@
+package dev.bikemonitor.eval.text;
+
+/**
+ * Lithuanian, English and Russian-free stems for the rules. All patterns work on folded text
+ * (lowercase, no diacritics), so "hidrauliniai" and "hidraulini\u0105" are found by the same stem.
+ */
+public final class Keywords {
+
+    private Keywords() {
+    }
+
+    // brakes
+    public static final KeywordRule HYDRAULIC = KeywordRule.negatable("hidraulin\\w*|hidraulik\\w*|hydraulic\\w*");
+    public static final KeywordRule MECHANICAL = KeywordRule.negatable("mechanin\\w*|mechanical\\w*");
+    public static final KeywordRule DISC = KeywordRule.negatable("diskin\\w*|disk\\w*|discs?(?![a-z0-9])");
+    public static final KeywordRule RIM = KeywordRule.negatable("v[\\s-]?brake\\w*|ratlankin\\w*|rim\\s*brake\\w*");
+
+    // condition signals
+    public static final KeywordRule PARTS_ONLY = KeywordRule.plain(
+            "dalims|dalimis|detalems|for\\s+parts|parts\\s+only|spare\\s+parts");
+    public static final KeywordRule NOT_WORKING = KeywordRule.plain(
+            "neveikia\\w*|sugedes|sugedusi|sugadint\\w*|broken|not\\s+working");
+    public static final KeywordRule CRASH = KeywordRule.negatable("avarij\\w*|accident\\w*|crash\\w*");
+    public static final KeywordRule FALL = KeywordRule.negatable("nukrit\\w*|krito|parkrit\\w*|fell(?![a-z0-9])|fallen");
+    public static final KeywordRule DENT = KeywordRule.negatable("ilenk\\w*|dent(?:ed|s)?(?![a-z0-9])");
+    public static final KeywordRule CRACK = KeywordRule.negatable("itruk\\w*|crack\\w*");
+
+    // documents, service, sale terms
+    public static final KeywordRule RECEIPT = KeywordRule.negatable(
+            "cek\\w*|receipt\\w*|invoice\\w*|pirkimo\\s+dokument\\w*");
+    public static final KeywordRule WARRANTY = KeywordRule.negatable("garantij\\w*|warranty|guarantee");
+    public static final KeywordRule MAINTENANCE = KeywordRule.negatable(
+            "aptarnau\\w*|aptarnavim\\w*|servis\\w*|serviced(?![a-z0-9])");
+    public static final KeywordRule NEGOTIABLE = KeywordRule.negatable("deryb\\w*|deret\\w*|negotiab\\w*");
+    public static final KeywordRule PEDALS = KeywordRule.plain(
+            "pedal\\w*\\s+pridesiu|pedal\\w*\\s+ikomplektuot\\w*|pedalus\\s+dedu|with\\s+pedals|pedals\\s+included");
+    public static final KeywordRule DELIVERY = KeywordRule.negatable(
+            "siunt\\w*|siunc\\w*|issiust\\w*|pristat\\w*|kurjer\\w*|shipping|deliver\\w*");
+    public static final KeywordRule THRU_AXLE = KeywordRule.negatable(
+            "stor\\w*\\s+as(?:y|i)\\w*|thru[\\s-]?axle\\w*|12\\s*mm\\s+as\\w*|15\\s*mm\\s+as\\w*|12\\s*x\\s*1(?:00|42)");
+
+    // state
+    public static final KeywordRule LIKE_NEW = KeywordRule.plain(
+            "apynauj\\w*|like\\s+new|kaip\\s+nauj\\w*|beveik\\s+nauj\\w*");
+    public static final KeywordRule USED = KeywordRule.negatable("naudot\\w*|used(?![a-z0-9])|b/u");
+    public static final KeywordRule NEW_BIKE = KeywordRule.plain(
+            "naujas\\s+dviratis|nauji\\s+dviratis|nauja\\s+dviratis|visiskai\\s+naujas|brand\\s*new");
+
+    // bike type
+    public static final KeywordRule GRAVEL = KeywordRule.plain("gravel\\w*|cyclo-?cross\\w*|krosin\\w*|cx(?![a-z0-9])|cross\\s*bike");
+    public static final KeywordRule KIDS = KeywordRule.plain(
+            "vaikisk\\w*|vaikams|kids?(?![a-z0-9])|children\\w*|berniuk\\w*|mergait\\w*");
+    public static final KeywordRule BMX = KeywordRule.plain("bmx");
+    public static final KeywordRule FOLDING = KeywordRule.plain("sulankst\\w*|folding");
+    public static final KeywordRule EBIKE = KeywordRule.plain(
+            "elektrin\\w*\\s+dvirat\\w*|e-?bike\\w*|electric\\s+bike|pedelec");
+    public static final KeywordRule MTB = KeywordRule.plain("mtb|kalnu\\s+dvirat\\w*|mountain\\s*bike|kalnine\\w*");
+    public static final KeywordRule ROAD = KeywordRule.plain("plent\\w*|road\\s*bike|roadbike");
+    public static final KeywordRule CITY = KeywordRule.plain(
+            "miesto\\s+dvirat\\w*|city\\s*bike|hollandisk\\w*|moteris\\w*\\s+dvirat\\w*");
+    public static final KeywordRule TRIKE = KeywordRule.plain("trirat\\w*|tricycle|trike");
+}
