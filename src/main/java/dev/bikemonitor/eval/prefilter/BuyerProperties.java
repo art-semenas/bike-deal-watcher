@@ -10,14 +10,15 @@ import java.util.List;
 @ConfigurationProperties(prefix = "buyer")
 public record BuyerProperties(
         @DefaultValue("180") int riderHeightCm,
-        @DefaultValue("L") String preferredSizeLabel,
+        @DefaultValue("3") int sizeToleranceCm,
         @DefaultValue("300") BigDecimal minPriceEur,
         @DefaultValue("1000") BigDecimal targetPriceEur,
         @DefaultValue("1000") BigDecimal maxPriceEur,
+        @DefaultValue("REJECT") MechanicalDiscPolicy mechanicalDiscBrakes,
         @DefaultValue("gravel-krosiniai-dviraciai") List<String> gravelCategories) {
 
     public BuyerProfile toProfile() {
-        return new BuyerProfile(riderHeightCm, preferredSizeLabel, minPriceEur, targetPriceEur, maxPriceEur,
-                gravelCategories);
+        return new BuyerProfile(riderHeightCm, sizeToleranceCm, minPriceEur, targetPriceEur, maxPriceEur,
+                mechanicalDiscBrakes, gravelCategories);
     }
 }

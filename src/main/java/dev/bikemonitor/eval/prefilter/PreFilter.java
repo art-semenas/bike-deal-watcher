@@ -23,10 +23,12 @@ import java.util.List;
 public final class PreFilter {
 
     private final BuyerProfile profile;
+    private final SizeRule sizeRule;
     private final BikeAttributesExtractor extractor = new BikeAttributesExtractor();
 
     public PreFilter(BuyerProfile profile) {
         this.profile = profile;
+        this.sizeRule = new SizeRule(profile);
     }
 
     public PreFilterResult evaluate(ListingInput in) {
@@ -36,7 +38,8 @@ public final class PreFilter {
 
         checks.add(price(in));
         checks.add(type(in, a));
-        checks.add(brakes(a));
+        checks.add(sizeRule.evaluate(a));
+        checks.add(brakes(a, warnings));
         checks.add(wheels(a, warnings));
         checks.add(condition(a, warnings));
         for (Contradiction c : a.contradictions) {
@@ -92,7 +95,7 @@ public final class PreFilter {
         return check("type", CheckStatus.FAIL, "TYPE_OTHER_CATEGORY", in.category());
     }
 
-    private PreFilterResult.Check brakes(BikeAttributes a) {
+    private PreFilterResult.Check brakes(BikeAttributes a, List<String> warnings) {
         Fact<BrakeType> b = a.brakes;
         if (b.conflicting()) {
             return check("brakes", CheckStatus.UNKNOWN, "BRAKES_CONFLICT", b.evidence());
@@ -105,12 +108,23 @@ public final class PreFilter {
                 return check("brakes", CheckStatus.PASS, "BRAKES_HYDRAULIC_DISC", b.evidence());
             case MECHANICAL:
             case MECHANICAL_DISC:
-                return check("brakes", CheckStatus.FAIL, "BRAKES_MECHANICAL", b.evidence());
+                return mechanicalBrakes(b, warnings);
             case RIM:
                 return check("brakes", CheckStatus.FAIL, "BRAKES_RIM", b.evidence());
             default:
                 return check("brakes", CheckStatus.UNKNOWN, "BRAKES_DISC_TYPE_UNKNOWN", b.evidence());
         }
+    }
+
+    private PreFilterResult.Check mechanicalBrakes(Fact<BrakeType> b, List<String> warnings) {
+        if (profile.mechanicalDiscBrakes() == MechanicalDiscPolicy.REJECT) {
+            return check("brakes", CheckStatus.FAIL, "BRAKES_MECHANICAL", b.evidence());
+        }
+        warnings.add("BRAKES_MECHANICAL");
+        // plain "mechanical" may also mean rim brakes, so only a stated disc brake can pass
+        boolean accepted = profile.mechanicalDiscBrakes() == MechanicalDiscPolicy.ACCEPT
+                && b.value() == BrakeType.MECHANICAL_DISC;
+        return check("brakes", accepted ? CheckStatus.PASS : CheckStatus.UNKNOWN, "BRAKES_MECHANICAL", b.evidence());
     }
 
     private PreFilterResult.Check wheels(BikeAttributes a, List<String> warnings) {
@@ -181,7 +195,7 @@ public final class PreFilter {
         }
         if (a.sizeLabel.known()) {
             String label = a.sizeLabel.value();
-            if (label.equalsIgnoreCase("m") || label.equalsIgnoreCase("l")
+            if (label.equalsIgnoreCase("m") || label.equalsIgnoreCase("m/l") || label.equalsIgnoreCase("l")
                     || label.equalsIgnoreCase("xl") || label.equalsIgnoreCase("xxl")) {
                 return true;
             }

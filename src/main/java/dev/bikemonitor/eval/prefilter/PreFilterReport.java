@@ -30,12 +30,14 @@ public class PreFilterReport implements CommandLineRunner {
 
     private final EvalRepository repository;
     private final PreFilter preFilter;
+    private final BuyerProperties buyer;
     private final List<String> categories;
 
-    public PreFilterReport(EvalRepository repository, PreFilter preFilter,
+    public PreFilterReport(EvalRepository repository, PreFilter preFilter, BuyerProperties buyer,
                            @Value("${eval.report-categories:gravel-krosiniai-dviraciai}") List<String> categories) {
         this.repository = repository;
         this.preFilter = preFilter;
+        this.buyer = buyer;
         this.categories = categories;
     }
 
@@ -48,11 +50,13 @@ public class PreFilterReport implements CommandLineRunner {
         Map<String, List<String>> failSamples = new LinkedHashMap<>();
         Map<String, List<String>> unknownSamples = new LinkedHashMap<>();
         List<String> groupsetMisses = new ArrayList<>();
+        MarketSummary market = new MarketSummary(buyer.toProfile());
         int withDescription = 0;
         int groupsetFound = 0;
 
         for (ListingInput in : all) {
             PreFilterResult r = preFilter.evaluate(in);
+            market.add(in, r);
             overall.merge(r.overall(), 1, Integer::sum);
             for (PreFilterResult.Check c : r.checks()) {
                 reasons.merge(c.name() + ": " + c.reasonCode() + " (" + c.status() + ")", 1, Integer::sum);
@@ -84,7 +88,11 @@ public class PreFilterReport implements CommandLineRunner {
                 all.size(), categories, withDescription);
         log.info("Overall: {}", overall);
         log.info("Groupset recognised in {} listings", groupsetFound);
-        top(reasons, "Checks", 25);
+        for (MarketSummary.Row row : market.rows()) {
+            log.info("Market up to {} EUR, other checks not failed: hydraulic={}, mechanical={}, brakes unclear={}",
+                    row.maxPrice(), row.hydraulic(), row.mechanical(), row.unclear());
+        }
+        top(reasons, "Checks", 35);
         top(warnings, "Warnings", 12);
         failSamples.values().forEach(samples -> samples.forEach(s -> log.info("FAIL sample: {}", s)));
         unknownSamples.values().forEach(samples -> samples.forEach(s -> log.info("UNKNOWN sample: {}", s)));

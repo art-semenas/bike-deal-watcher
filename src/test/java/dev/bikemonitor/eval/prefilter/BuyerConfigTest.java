@@ -1,0 +1,37 @@
+package dev.bikemonitor.eval.prefilter;
+
+import dev.bikemonitor.telegram.TelegramProperties;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Configuration;
+
+import java.math.BigDecimal;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/** Binds the real application.properties, without a database. */
+class BuyerConfigTest {
+
+    @Configuration
+    @EnableConfigurationProperties({BuyerProperties.class, TelegramProperties.class})
+    static class Props {
+    }
+
+    @Test
+    void oneSettingControlsBothPriceLimits() {
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withUserConfiguration(Props.class)
+                .withPropertyValues("buyer.max-price-eur=1234", "buyer.mechanical-disc-brakes=review")
+                .run(context -> {
+                    BuyerProfile profile = context.getBean(BuyerProperties.class).toProfile();
+                    assertEquals(new BigDecimal("1234"), profile.maxPriceEur());
+                    assertEquals(new BigDecimal("1234"), context.getBean(TelegramProperties.class).maxPrice());
+                    assertEquals(MechanicalDiscPolicy.REVIEW, profile.mechanicalDiscBrakes());
+                    assertEquals(180, profile.riderHeightCm());
+                });
+    }
+}

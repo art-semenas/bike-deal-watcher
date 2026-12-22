@@ -77,7 +77,7 @@ class PreFilterTest {
     void kidsWheelWithAdultFrameIsDataErrorNotFail() {
         ListingInput adult = new ListingInput(1, null, "Scott Metrix gravel", "Tvarkingas",
                 new BigDecimal("550"), "EUR", "Vilnius", GRAVEL, List.of(),
-                Map.of("Ratų dydis", "24″", "Rėmo dydis", "62 cm"));
+                Map.of("Ratų dydis", "24″", "Rėmo dydis", "56 cm"));
         PreFilterResult r = filter.evaluate(adult);
         assertEquals("WHEELS_KIDS_SIZE_CONFLICT", check(r, "wheels").reasonCode());
         assertTrue(r.warnings().contains("WHEEL_SIZE_CONFLICT"));
@@ -127,7 +127,7 @@ class PreFilterTest {
     @Test
     void passWhenEverythingIsKnownAndFits() {
         ListingInput in = new ListingInput(1, null, "Cube Nuroad Pro gravel", "Hidrauliniai diskiniai stabdžiai, 700c, naudotas",
-                new BigDecimal("770"), "EUR", "Kaunas", GRAVEL, List.of(), Map.of());
+                new BigDecimal("770"), "EUR", "Kaunas", GRAVEL, List.of(), Map.of("Rėmo dydis", "56 cm"));
         PreFilterResult r = filter.evaluate(in);
         assertEquals(CheckStatus.PASS, r.overall());
         assertTrue(r.firstFail().isEmpty());

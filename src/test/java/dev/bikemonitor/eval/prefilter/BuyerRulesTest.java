@@ -1,0 +1,119 @@
+package dev.bikemonitor.eval.prefilter;
+
+import dev.bikemonitor.eval.attribute.ListingInput;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Rules that depend on the buyer profile: frame size by height and brand, brake policy, market numbers. */
+class BuyerRulesTest {
+
+    private static final String GRAVEL = "gravel-krosiniai-dviraciai";
+
+    private static BuyerProfile profile(int height, MechanicalDiscPolicy brakes) {
+        return new BuyerProfile(height, 3, new BigDecimal("300"), new BigDecimal("600"), new BigDecimal("800"),
+                brakes, List.of(GRAVEL));
+    }
+
+    private static PreFilterResult run(BuyerProfile p, String title, String description, String price) {
+        return new PreFilter(p).evaluate(ListingInput.of(title, description, price, GRAVEL));
+    }
+
+    private static PreFilterResult.Check check(PreFilterResult r, String name) {
+        return r.checks().stream().filter(c -> c.name().equals(name)).findFirst().orElseThrow();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // the same letter means different things
+            "180, Merida Silex dydis M, PASS, SIZE_BRAND_CHART",
+            "180, Merida Silex dydis L, UNKNOWN, SIZE_BRAND_CHART",
+            "180, Canyon Grizl dydis M, PASS, SIZE_BRAND_CHART",
+            "180, Canyon Grizl dydis L, FAIL, SIZE_BRAND_CHART",
+            "180, Orbea Terra dydis L, PASS, SIZE_BRAND_CHART",
+            "180, Giant Revolt dydis M/L, PASS, SIZE_BRAND_CHART",
+            "188, Giant Revolt dydis M/L, UNKNOWN, SIZE_BRAND_CHART",
+            // brands with sizes in cm
+            "180, Trek Checkpoint dydis 56 cm, PASS, SIZE_BRAND_CHART",
+            "180, Trek Checkpoint dydis 52 cm, FAIL, SIZE_BRAND_CHART",
+            "168, Trek Checkpoint dydis 52 cm, PASS, SIZE_BRAND_CHART",
+            // no chart for the brand
+            "180, Gravel dydis 56 cm, PASS, SIZE_CM_ESTIMATE",
+            "180, Gravel dydis 58 cm, UNKNOWN, SIZE_CM_ESTIMATE",
+            "180, Gravel dydis 49 cm, FAIL, SIZE_CM_ESTIMATE",
+            "180, Canyon Grizl dydis 49 cm, UNKNOWN, SIZE_CM_ESTIMATE",
+            "180, Gravel dydis L, UNKNOWN, SIZE_LETTER_ONLY",
+            "180, Gravel dydis XS, FAIL, SIZE_LETTER_ONLY",
+            "180, Gravel dviratis, UNKNOWN, SIZE_UNKNOWN"})
+    void frameSizeDependsOnHeightAndBrand(int height, String title, CheckStatus status, String code) {
+        PreFilterResult.Check c = check(run(profile(height, MechanicalDiscPolicy.REJECT), title, null, "700"), "size");
+        assertEquals(code, c.reasonCode());
+        assertEquals(status, c.status());
+    }
+
+    @Test
+    void heightRangeInTheListingBeatsTheChart() {
+        BuyerProfile p = profile(180, MechanicalDiscPolicy.REJECT);
+        PreFilterResult.Check fits = check(run(p, "Canyon dydis L", "175-189 ūgiui", "700"), "size");
+        assertEquals("SIZE_LISTING_RANGE", fits.reasonCode());
+        assertEquals(CheckStatus.PASS, fits.status());
+        assertEquals(CheckStatus.FAIL, check(run(p, "Canyon dydis M", "160-172 ūgiui", "700"), "size").status());
+    }
+
+    @Test
+    void contradictingSizesAreUnknown() {
+        BuyerProfile p = profile(180, MechanicalDiscPolicy.REJECT);
+        ListingInput in = new ListingInput(1, null, "Cube Nuroad dydis XL", null, new BigDecimal("700"), "EUR", null,
+                GRAVEL, List.of(), Map.of("Rėmo dydis", "56 cm"));
+        PreFilterResult.Check c = check(new PreFilter(p).evaluate(in), "size");
+        assertEquals("SIZE_CONFLICT", c.reasonCode());
+        assertEquals(CheckStatus.UNKNOWN, c.status());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "REJECT, mechaniniai diskiniai stabdžiai, FAIL",
+            "REVIEW, mechaniniai diskiniai stabdžiai, UNKNOWN",
+            "ACCEPT, mechaniniai diskiniai stabdžiai, PASS",
+            "ACCEPT, mechaniniai stabdžiai, UNKNOWN",
+            "ACCEPT, v-brake stabdžiai, FAIL"})
+    void mechanicalDiscPolicy(MechanicalDiscPolicy policy, String brakes, CheckStatus expected) {
+        assertEquals(expected, check(run(profile(180, policy), "Gravel", brakes, "700"), "brakes").status());
+    }
+
+    @Test
+    void marketSummaryCountsBrakesPerPriceLimit() {
+        BuyerProfile p = profile(180, MechanicalDiscPolicy.REJECT);
+        MarketSummary market = new MarketSummary(p);
+        String hydraulic = "hidrauliniai diskiniai stabdžiai";
+        String mechanical = "mechaniniai diskiniai stabdžiai";
+        for (String[] bike : new String[][]{
+                {"Gravel", hydraulic, "750"}, {"Gravel", hydraulic, "950"}, {"Gravel", mechanical, "500"},
+                {"Gravel", null, "1100"},
+                {"Gravel dydis XS", hydraulic, "700"}, {"Gravel", hydraulic, "100"}, {"Gravel", hydraulic, null}}) {
+            ListingInput in = ListingInput.of(bike[0], bike[1], bike[2], GRAVEL);
+            market.add(in, new PreFilter(p).evaluate(in));
+        }
+        List<MarketSummary.Row> rows = market.rows();
+        assertEquals(new MarketSummary.Row(new BigDecimal("800"), 1, 1, 0), rows.get(0));
+        assertEquals(new MarketSummary.Row(new BigDecimal("1000"), 2, 1, 0), rows.get(1));
+        assertEquals(new MarketSummary.Row(new BigDecimal("1200"), 2, 1, 1), rows.get(2));
+    }
+
+    @Test
+    void minimumAboveMaximumIsRejected() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> new BuyerProfile(180, 3,
+                new BigDecimal("300"), new BigDecimal("200"), new BigDecimal("200"), MechanicalDiscPolicy.REJECT,
+                List.of(GRAVEL)));
+        assertTrue(e.getMessage().contains("buyer.max-price-eur"));
+    }
+}

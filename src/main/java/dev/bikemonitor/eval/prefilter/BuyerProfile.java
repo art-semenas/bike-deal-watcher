@@ -3,13 +3,23 @@ package dev.bikemonitor.eval.prefilter;
 import java.math.BigDecimal;
 import java.util.List;
 
-/** The buyer's requirements. Kept in configuration, not in prompts. */
-public record BuyerProfile(int riderHeightCm, String preferredSizeLabel,
+/**
+ * The buyer's requirements. Kept in configuration, not in prompts.
+ * sizeToleranceCm: how far the rider may be outside a size chart before the frame is rejected.
+ */
+public record BuyerProfile(int riderHeightCm, int sizeToleranceCm,
                            BigDecimal minPriceEur, BigDecimal targetPriceEur, BigDecimal maxPriceEur,
-                           List<String> gravelCategories) {
+                           MechanicalDiscPolicy mechanicalDiscBrakes, List<String> gravelCategories) {
+
+    public BuyerProfile {
+        if (minPriceEur.compareTo(maxPriceEur) > 0) {
+            throw new IllegalArgumentException("buyer.min-price-eur (" + minPriceEur
+                    + ") is above buyer.max-price-eur (" + maxPriceEur + ")");
+        }
+    }
 
     public static BuyerProfile defaults() {
-        return new BuyerProfile(180, "L", new BigDecimal("300"), new BigDecimal("1000"), new BigDecimal("1000"),
-                List.of("gravel-krosiniai-dviraciai"));
+        return new BuyerProfile(180, 3, new BigDecimal("300"), new BigDecimal("1000"), new BigDecimal("1000"),
+                MechanicalDiscPolicy.REJECT, List.of("gravel-krosiniai-dviraciai"));
     }
 }

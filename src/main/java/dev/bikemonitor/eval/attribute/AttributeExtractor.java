@@ -46,7 +46,7 @@ public final class AttributeExtractor {
             + "\\s+)?dydis\\w*|dydzio|size|frame(?:\\s*size)?|" + REM + ")\\s*[:=-]?\\s*(4[4-9]|5\\d|6[0-3])(?:\\s*cm)?(?![0-9])(?![.,][0-9])");
     private static final Pattern SIZE_CM_B = Pattern.compile("(?<![0-9])(?<![0-9][.,])(4[4-9]|5\\d|6[0-3])\\s*cm\\s*(?:" + REM
             + "|frame|dydz\\w*|size)(?![a-z0-9])");
-    private static final String LABEL = "(xxs|xs|s|m|l|xl|xxl)";
+    private static final String LABEL = "(xxs|xs|s/m|s|m/l|m|l|xl|xxl)";
     private static final Pattern SIZE_LABEL_A = Pattern.compile("(?<![a-z0-9])(?:dydis|dydzio|size|frame\\s*size|" + REM
             + ")\\s*[:=-]?\\s*" + LABEL + "(?![a-z0-9])");
     private static final Pattern SIZE_LABEL_B = Pattern.compile("(?<![a-z0-9])" + LABEL
@@ -585,7 +585,7 @@ public final class AttributeExtractor {
                 a.frameSizeCm = Fact.of(n, v.strip(), src, c);
             }
         }
-        Matcher label = Pattern.compile("(?<![a-z0-9])(xxs|xs|s|m|l|xl|xxl)(?![a-z0-9])").matcher(plain);
+        Matcher label = Pattern.compile("(?<![a-z0-9])" + LABEL + "(?![a-z0-9])").matcher(plain);
         if (label.find() && !a.sizeLabel.known()) {
             a.sizeLabel = Fact.of(label.group(1).toUpperCase(), v.strip(), src, c);
         }
