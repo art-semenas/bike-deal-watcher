@@ -21,7 +21,7 @@
 
 ## 2. Технологии и среда
 
-- Java 21, Spring Boot 3.4.1, Maven, PostgreSQL 17 в Docker Compose, Flyway (flyway-core и flyway-database-postgresql), JdbcClient (без JPA), Jsoup 1.18.3, `java.net.http.HttpClient`, Jackson.
+- Java 21, Spring Boot 3.4.1, Maven, PostgreSQL 17 в Docker Compose, Liquibase (liquibase-core), JdbcClient (без JPA), Jsoup 1.18.3, `java.net.http.HttpClient`, Jackson.
 - Пакеты: `dev.bikemonitor` (точка входа), `crawl`, `skelbiu`, `listing`, `telegram`, `alert` и `eval` с подпакетами `text`, `component`, `attribute`, `prefilter` (правила, Phase 2).
 - Пользователь работает на Windows в PowerShell. Запуск: `mvn spring-boot:run` из корня проекта.
 - Кавычки в PowerShell: `mvn spring-boot:run "-Dspring-boot.run.arguments=--telegram.send-test=true"`.
@@ -55,7 +55,7 @@
 
 - `SkelbiuClient`: `fetchPage(categoryUrl, page)`, `fetchListing(url)`; 404/410 даёт `PageGoneException`, 403/429 даёт `BlockedException`.
 - `SkelbiuParser` (карточки списка), `Listing`.
-- `CrawlService`: режимы INCREMENTAL и FULL, по каждой категории из `crawl.categories`. Множество `seen` отсекает повторы. Инкрементальный: минимум 2 страницы, стоп на первой странице без новых (максимум 10). Полный: до конца списка (максимум 200). Удаление (`removed`) только если полный обход дошёл до настоящего конца (последняя страница неполная или пустая); если страница полная и дальше 410, список считается обрезанным и удаление пропускается. Защита: не удалять, если не найдено больше 30% активных объявлений категории.
+- `CrawlService`: режимы INCREMENTAL и FULL, по каждой категории из `crawl.categories`. Множество `seen` отсекает повторы. Инкрементальный: минимум 2 страницы, стоп на первой странице без новых (максимум 10). Полный: до конца списка (максимум 200). Если последний успешный полный обход категории старше `crawl.full-max-age` (24 ч), вместо инкрементального выполняется полный. Полный обход сам ничего не удаляет: ненайденные объявления проверяет `GoneCheckService` (открывает страницу, `removed` только при 404/410, пачка `crawl.gone-batch`, повтор через `crawl.gone-recheck`). Категории объявления хранятся в `listing_category`.
 - `CrawlScheduler`: инкрементальный обход каждые PT30M (старт через 10 с), полный по cron `0 0 4 * * *` (Europe/Vilnius), загрузка описаний каждые PT10M (старт через 60 с).
 - `CrawlLock` (общий `ReentrantLock`) не даёт запросам к сайту пересекаться. `spring.task.scheduling.pool.size=3`, чтобы бот не ждал долгий обход.
 - `StartupSweep`: один полный обход при старте с флагом `--crawl.full-on-startup=true`.
@@ -69,14 +69,14 @@
 - Если фильтры используют слова, уведомление ждёт загрузки описания.
 - Проверено: тестовое сообщение пришло, реальные сообщения выглядят хорошо. Предупреждение: большой `max-age` приводит к потоку старых объявлений по 10 штук каждые 2 минуты.
 
-### База (Flyway-миграции V1-V5)
+### База (Liquibase, `db/changelog/changes/001`-`005`, бывшие Flyway V1-V5)
 
 - V1: `listing` (external_id unique, url, title, price, currency, city, posted_relative, params jsonb, image_url, status, first_seen, last_seen), `price_history`, `crawl_run`.
 - V2: `crawl_run.mode`, `removed_count`.
 - V3: `listing.category` (старые строки получили `dviraciai`), `crawl_run.category`.
 - V4: `listing.description`, `details` jsonb, `details_fetched_at`, `details_attempts`, частичный индекс очереди.
 - V5: `notification`.
-- Следующая свободная версия миграции: V6.
+- Следующее изменение схемы: новый файл `007-<название>.sql`, подключённый в `db.changelog-master.yaml`.
 
 ### Ключевые настройки (`application.properties`)
 
@@ -161,7 +161,7 @@
 - `QuotaGuard`: дневной счётчик в БД и лимит запросов в минуту; при исчерпании откладывать, а не повторять бесконечно; учёт Retry-After, backoff, таймаут, ограниченные повторы, без параллелизма.
 - Типизированная схема извлечения (`value/evidence/confidence`), `ExtractionValidator`: валидный JSON, схема, enum и диапазоны, evidence найден в нормализованном исходном тексте (сравнение без диакритики и регистра); неподтверждённое значение сбрасывается в null или помечается unverified.
 - `ExtractionService`: статусы PENDING, IN_PROGRESS, SUCCESS, INVALID_JSON, SCHEMA_VALIDATION_FAILED, EVIDENCE_VALIDATION_FAILED, RATE_LIMITED, PROVIDER_ERROR, TIMEOUT, SKIPPED_BY_PREFILTER. LLM получает только поля, которые правила не смогли определить, и текст без телефонов и email. Без инструментов и без function calling.
-- Миграция V6: `listing_analyses` (source_text_hash, extracted_json, status, model, prompt_version, schema_version, created_at), `llm_requests` (listing_id, model, provider, prompt_version, schema_version, status, latency_ms, token_usage, error_category, created_at).
+- Новый changeset Liquibase (`007-...`): `listing_analyses` (source_text_hash, extracted_json, status, model, prompt_version, schema_version, created_at), `llm_requests` (listing_id, model, provider, prompt_version, schema_version, status, latency_ms, token_usage, error_category, created_at).
 - Защита от prompt injection: system prompt с запретом выполнять инструкции из объявления, экранирование угловых скобок, ограничение длины, вывод строго по схеме, повторная проверка результата кодом. Не логировать ключ API и персональные данные. Ключ в `.env` (`OPENROUTER_API_KEY`).
 - Перед стартом проверить актуальные условия OpenRouter и ID моделей (см. раздел 10).
 
@@ -257,7 +257,7 @@ SELECT kind, count(*) FROM notification GROUP BY kind;
 bike-monitor/
   pom.xml, docker-compose.yml, .gitignore, .env.example
   src/main/resources/application.properties
-  src/main/resources/db/migration/V1..V5
+  src/main/resources/db/changelog/ (db.changelog-master.yaml, changes/001..006)
   src/main/java/dev/bikemonitor/
     BikeMonitorApplication
     crawl/    (CrawlService, CrawlScheduler, CrawlLock, CrawlProperties, StartupSweep, DetailService)

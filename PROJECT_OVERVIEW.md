@@ -1,0 +1,227 @@
+# Bike Monitor — Project Overview and Implementation Assessment
+
+## 1. What the project does
+
+Bike Monitor is a Java 21 / Spring Boot application that watches bicycle listings on Skelbiu.lt, stores listing and price history in PostgreSQL, optionally fetches listing details, and can send new-listing and price-drop alerts through Telegram.
+
+The runtime flow is:
+
+```text
+Spring Boot startup
+  ├─ scheduled incremental/full category crawls
+  │    └─ SkelbiuClient → SkelbiuParser → ListingRepository → PostgreSQL
+  ├─ scheduled detail-page batches
+  │    └─ SkelbiuClient → SkelbiuDetailParser → ListingRepository
+  └─ scheduled alert checks
+       └─ AlertRepository → AlertRules → AlertMessage → TelegramClient
+
+Optional analysis flow (not part of the scheduled alert path):
+  active listing rows → EvalRepository → BikeAttributesExtractor → PreFilter
+  → optional read-only PreFilterReport
+```
+
+Spring scheduling is enabled by `BikeMonitorApplication`. Liquibase applies the change sets in `db/changelog`. The app uses JDBC (`JdbcClient`) rather than an ORM, Jsoup for HTML parsing, and Java's `HttpClient` for outbound requests.
+
+## 2. Source tree and classes
+
+### Application root
+
+| Class | Responsibility and methods |
+|---|---|
+| `BikeMonitorApplication` | Spring Boot entry point. `main` starts the application. `@EnableScheduling` activates scheduled jobs; `@ConfigurationPropertiesScan` discovers typed configuration records. |
+
+### `crawl` — scheduling, list collection, and detail collection
+
+| Class | Responsibility and methods |
+|---|---|
+| `CrawlService` | Coordinates category crawls and records each run. `run(mode)` acquires the shared lock and visits configured categories, stopping on a block or interruption and logging per-category failures. `crawlCategory(mode, url)` records a `crawl_run`, fetches/parses pages, deduplicates IDs, upserts listings, detects price changes, and records whether a full sweep was complete. An incremental run becomes a full sweep when the last one is too old. `GoneCheckService` opens the pages of listings a complete sweep did not see and removes only those the site reports as gone. `categoryKey(url)` derives the final path segment used as the database category. `Mode` distinguishes `INCREMENTAL` and `FULL`. |
+| `DetailService` | Fetches one configured batch of listing pages that lack details. `fetchPending()` locks against other site requests, retrieves pending URLs, parses and saves details, marks gone listings removed, increments retry attempts for other failures, and stops on blocking/interruption. |
+| `CrawlScheduler` | Spring scheduled entry points. `incremental()` runs the frequent crawl; `full()` runs the daily full sweep; `details()` runs detail collection. Private `run(mode)` catches failures so a failed execution does not disable later schedules. |
+| `StartupSweep` | Optional `CommandLineRunner`, conditional on `crawl.full-on-startup=true`; `run(args)` invokes one full crawl at startup. |
+| `CrawlLock` | Spring singleton extending `ReentrantLock`; serializes list and detail requests within this JVM. It adds no methods of its own. |
+| `CrawlProperties` | Immutable `crawl.*` configuration record: page limits, pause, category URLs, detail categories, and detail batch size. Record accessors provide the configured values. |
+
+### `skelbiu` — remote HTTP and site parsing
+
+| Class | Responsibility and methods |
+|---|---|
+| `SkelbiuClient` | HTTP boundary for the source site. `fetchPage(categoryUrl, page)` builds the category pagination URL; `fetchListing(url)` gets a listing page; private `get(url)` performs a timed GET and maps 404/410 to `PageGoneException`, 403/429 to `BlockedException`, and other non-200 responses to `IOException`. |
+| `SkelbiuParser` | Parses category HTML into `Listing` records. `parse(html)` extracts IDs, links, title, price/currency, city/date text, parameters, and image URL. Helpers `parseId`, `text`, and `parsePrice` normalize or parse card fields. |
+| `SkelbiuDetailParser` | Parses one listing page into `ListingDetails`. `parse(html)` rejects pages without the expected listing marker, reads label/value rows, and extracts description text. `descriptionText(root)` normalizes text while retaining line breaks; recursive `appendText(node, builder)` inserts breaks around `<br>` and block elements. |
+| `BlockedException` | Signals a 403/429 response so a crawl stops instead of retrying aggressively. Constructor includes status and URL in the exception message. |
+| `PageGoneException` | Signals 404/410. Constructor stores the URL/status message; `getStatus()` exposes the response code. |
+
+### `listing` — domain records and listing persistence
+
+| Class | Responsibility and methods |
+|---|---|
+| `Listing` | Immutable category-card data: external ID, URL, title, nullable price/currency, city, relative posted text, params, and image URL. `matches(keyword)` searches title and parameters case-insensitively. |
+| `ListingDetails` | Immutable detail-page result: nullable description and a map of structured detail fields. |
+| `ListingRepository` | JDBC persistence for listings, prices, and detail state. `upsert(listing, category, now)` inserts a new row and initial price history or updates an existing row and records a changed price, returning `NEW`, `PRICE_CHANGED`, or `UNCHANGED`. `countActive` / `countStale` provide sweep counts; `markRemoved` marks stale rows removed. `findPendingDetails(categories, limit)` selects active rows eligible for detail fetching. `saveDetails` stores description/details and fetched time; `markDetailsFailed` increments attempts; `markRemovedById` removes a single gone listing. Private `insertPrice`, `samePrice`, and `toJson` support these operations. Nested `Outcome`, `Existing`, and `Pending` represent persistence result and query data. `upsert` is transactional. |
+
+### `alert` — candidate selection and Telegram alert content
+
+| Class | Responsibility and methods |
+|---|---|
+| `AlertScheduler` | Runs `AlertService.run()` on the configured fixed-delay schedule. `alerts()` catches and logs failures so scheduling continues. |
+| `AlertService` | Alert orchestration. `run()` checks enablement and Telegram configuration, loads recent new-listing and price-drop candidates, applies rules and detail waiting, sends messages, and records successful notifications. |
+| `AlertRepository` | Reads alert candidates and records sent notifications. `newListings(categories, cutoff)` selects recent active, not-yet-notified rows. `priceDrops(categories, cutoff, percent)` compares the latest two non-null prices and selects qualifying drops. `recordSent(candidate, now)` inserts a notification. Private `map` maps SQL rows; `parseParams` decodes JSON parameters and falls back to an empty list on malformed JSON. Nested `Candidate` is the alert projection. |
+| `AlertRules` | Applies Telegram alert filters. `matches(candidate)` evaluates max price, known frame-size bounds, required keywords, and excluded keywords. `mustWaitForDetails(candidate)` delays text-filtered alerts while configured detail fetching is pending. `frameCm(candidate)` extracts a frame-size number from parameters. Private `haystack` and `lower` construct normalized searchable text. |
+| `AlertMessage` | Package-private Telegram HTML formatter. `format(candidate, frameCm)` renders the event, link, price/drop, city, frame, and params. `money` formats prices; `escape` HTML-escapes scraped strings. |
+
+### `telegram` — Telegram transport and optional smoke message
+
+| Class | Responsibility and methods |
+|---|---|
+| `TelegramProperties` | Immutable `telegram.*` configuration: enablement, credentials, categories, filters, age window, price-drop threshold, and per-run limit. Record accessors expose values. |
+| `TelegramClient` | Telegram Bot API transport. `isConfigured()` checks that token and chat ID are nonblank. `sendMessage(html)` serializes an HTML-mode request and sends it with a timeout; it reports non-200 responses without logging the token. |
+| `TelegramTestRunner` | Optional startup smoke sender, conditional on `telegram.send-test=true`. `run(args)` verifies credentials and sends one test message. |
+
+### `eval.attribute` — text/field extraction and evidence model
+
+| Class | Responsibility and methods |
+|---|---|
+| `AttributeExtractor` | Static rule-based extraction from either normalized prose or structured listing fields. `fromText(text, source)` extracts all supported attributes and evidence. `fromStructured(details, params)` interprets named fields and standalone params. Attribute helpers parse braking, wheel/tire, frame and rider sizes, material, year, condition, weight, type, brand, model, signals, and maintenance evidence. Helpers such as `tri`, `brakeHit`, `wheelCompatible`, `materialFromWord`, `applyPair`, `applyStandalone`, and `applyFrameSize` implement the individual matching rules; `snip` keeps evidence fragments. |
+| `BikeAttributesExtractor` | Combines structured fields, description, then title. `extract(input)` normalizes/extracts each source and calls `merge`. `merge` selects preferred facts while recording disagreements and carrying signals/maintenance evidence. `pick` performs generic fact selection and contradiction capture; compatibility helpers handle brakes, condition, drivetrain, and groupset. `mergeType` gives gravel/cyclocross mentions priority. `withGroupset` copies the result with a drivetrain-refined groupset. |
+| `BikeAttributes` | Mutable result container for the extractor: each attribute is a `Fact`, plus evidence signals, maintenance evidence, and contradictions. `hasSignal(type)` checks for a non-negated signal. Fields are public and mutable despite the class comment describing a read-only result. |
+| `Fact<T>` | Value/evidence/source/confidence/conflict tuple. `unknown()` constructs an absent value; `of(...)` constructs a known fact; `known()` checks for a value; `asConflicting()` returns a conflicting copy. |
+| `ListingInput` | Immutable normalized input consumed by extraction and pre-filtering. `of(title, description, price, category)` is a small factory for tests/manual examples. |
+| `Contradiction` | Immutable pair of incompatible attribute observations and their sources/evidence. |
+| `Signal` | Immutable positive/negated textual condition or risk signal with evidence and source. |
+| `HeightRange` | Rider height interval; `contains(height)` tests inclusion. |
+| `BikeType`, `BrakeType`, `Condition`, `Confidence`, `Material`, `SignalType`, `Source`, `WheelSize` | Domain enums for bike class, brakes, state, confidence, material, safety/condition signals, evidence source, and wheel category. They declare no custom methods. |
+
+### `eval.text` — multilingual normalization and keyword rules
+
+| Class | Responsibility and methods |
+|---|---|
+| `TextNormalizer` | Static text utilities. `normalize(raw)` creates lowercased and diacritic-folded views while preserving offsets; `limit(text, max)` bounds input length; `detectLanguage(text)` estimates language from token clues. `count` and `fold` are private helpers. |
+| `NormalizedText` | Stores original/lower/plain text views with aligned positions. `span(start, end)` returns original text; `snippet(start, end, pad)` returns surrounding evidence; `length()` reports normalized length. |
+| `KeywordRule` | Compiled keyword matcher with simple negation/context detection. `negatable(regex)` / `plain(regex)` construct rules; `find(text)` returns offset-bearing `Hit`s; `firstPositive(text)` picks the first non-negated match. `negatedBefore`, `negatedAfter`, and `positiveContextBefore` implement local context checks. `Hit` carries negation and offsets. |
+| `Keywords` | Central static catalog of bike, component, condition, and maintenance keyword rules. Private constructor; individual rules are constants, so there are no domain methods. |
+
+### `eval.component` — brand, model, drivetrain, groupset recognition
+
+| Class | Responsibility and methods |
+|---|---|
+| `BrandCatalog` | Static brand dictionary. `fromManufacturer(field)` looks up a structured manufacturer value; `find(text, strict)` finds a brand mention with offsets. Private `e` builds dictionary entries; `Hit` contains the brand and matched range. |
+| `ModelCatalog` | Static known bike-model dictionary. `find(text, brandName)` returns a model mention constrained by brand where possible. Private `e` creates entries; nested `Model`, `Hit`, and `Entry` carry catalog and match data. |
+| `ComponentClassifier` | Static Shimano/SRAM groupset classifier. `classify(text)` finds series/model names and infers a level interval. `infer(groupset, drivetrain)` refines ambiguous levels using gear count. Private `e`, `seriesMin`/`seriesMax`, `partWordNear`, `overlaps`, and `contextOk` define entries and reduce ambiguous matches. |
+| `DrivetrainParser` | Static gear configuration parser. `parse(text, source)` extracts 1x/2x and speed count facts; `fromGearCount(value, source)` interprets structured gear-count values. Private `ringsOnly` recognizes chainring count. |
+| `Drivetrain` | Immutable drivetrain ring/speed model. `label()` renders a concise description. |
+| `GroupsetInfo` | Immutable groupset brand/series/model and level range. `unknown()` creates an empty value; `isKnown()`, `levelKnown()`, and `exactLevel()` expose certainty. |
+| `Brand`, `BrandTier` | Brand name/tier record and tier enum. The record has only generated accessors. |
+
+### `eval.prefilter` — rule-based early screening and reporting
+
+| Class | Responsibility and methods |
+|---|---|
+| `BuyerProperties` | Immutable `buyer.*` configuration. `toProfile()` converts it to the rule-engine domain object. |
+| `BuyerProfile` | Immutable buyer thresholds and category preferences. `defaults()` supplies the built-in test/default profile. |
+| `EvalConfig` | Spring configuration. `preFilter(buyer)` exposes a `PreFilter` bean using the bound buyer profile. |
+| `EvalRepository` | Read-only JDBC source for analysis. `activeListings(categories)` retrieves active listing inputs. Private `map`, `parseList`, and `parseMap` convert rows and JSON columns. |
+| `PreFilter` | Cheap rule engine. `evaluate(input)` extracts attributes and produces checks/warnings/overall status. Private `price`, `type`, `brakes`, `wheels`, and `condition` apply individual rules; `adultFrame` resolves a wheel/frame inconsistency; `check` creates result rows. |
+| `PreFilterResult` | Immutable outcome with overall `CheckStatus`, checks, warnings, and extracted attributes. `shouldExtract()` keeps anything not definitely failed; `firstFail()` returns the first failing check. Nested `Check` stores name/status/reason/evidence. |
+| `CheckStatus` | `PASS`, `FAIL`, or `UNKNOWN`; unknown evidence is retained rather than automatically treated as rejection. |
+| `PreFilterReport` | Optional read-only startup report (`eval.prefilter-report=true`). `run(args)` evaluates every active listing in configured report categories and logs totals, reason counts, samples, and classifier misses. Helpers bound samples, locate groupset-brand mentions, and print top counts. |
+
+## 3. Persistence and configuration
+
+Liquibase change sets (`src/main/resources/db/changelog/changes`) create and extend:
+
+- `listing`: current listing data, lifecycle status, category, details and detail retry state.
+- `price_history`: observed prices for each listing.
+- `crawl_run`: category/mode run metrics and status.
+- `notification`: sent alert events.
+
+Runtime configuration is in [application.properties](src/main/resources/application.properties). Secrets are intended to come from a local `.env` or environment variables. Category URLs, crawl timing, detail scope, Telegram options, and the buyer profile are currently configured there.
+
+## 4. Implementation assessment
+
+### What is solid
+
+- Responsibilities are separated into remote client, parser, service, repository, and scheduler layers.
+- Constructor injection and immutable records are used consistently for configuration and transfer data.
+- The crawler treats block responses and interruption explicitly, serializes site requests within one process, records run metrics, and avoids marking rows removed when a full sweep appears truncated or suspicious.
+- Price history is recorded only for new/changed prices, and alert notification history deduplicates ordinary repeat checks.
+- The evaluation model captures evidence, source, confidence, unknowns, and contradictions. `PreFilter` avoids rejecting unknown facts by default.
+- Tests cover parsing, text rules, attributes, components, alerts, and pre-filter decisions. This report is a static review; tests were not run.
+
+### Main risks and refactoring opportunities
+
+| Priority | Location | Assessment and recommended change |
+|---|---|---|
+| High | `crawl/CrawlService.crawlCategory`, `skelbiu/SkelbiuParser.parse` | A site markup change can make the parser return zero cards. In a full crawl, zero cards currently looks like reaching the end; removal has a 30% guard, but a small category or a partial selector failure can still mark records removed. Add a page-level sanity signal (e.g. distinguish a valid empty result from missing/changed page structure), and permit removal only after explicit pagination/end evidence plus minimum coverage. |
+| High | `alert/AlertService.run`, `alert/AlertRepository` | Both candidate queries load all matching rows before `maxPerRun` is enforced in memory. A backlog can consume memory and cause repeated full scans. Push a bounded, deterministic candidate limit into SQL and/or page candidates, while keeping the send cap. Consider prioritizing events explicitly because new listings are appended before drops. |
+| High | `eval.*` integration | Extraction and pre-filtering are not part of live crawling or Telegram decisions. Only the optional report exercises them. This is a useful experimental subsystem, but its results currently do not affect alerts; document this clearly until a persistence/decision flow is deliberately added. |
+| Medium | `listing/ListingRepository.upsert` | The select-then-insert sequence relies on a process-local lock. Multiple app instances can race and hit the unique `external_id` constraint. If multi-instance operation is expected, use PostgreSQL `INSERT ... ON CONFLICT` with atomic price-change handling or a transaction/locking strategy. |
+| Medium | `crawl/CrawlLock` | Extending `ReentrantLock` exposes its full lock API as a Spring bean and only coordinates one JVM. Prefer composition behind a small `tryAcquire`/release interface; use a database/advisory lock if deployments can overlap. |
+| Medium | `eval/attribute/BikeAttributes` | Public mutable fields and mutable lists make it possible for downstream code to alter extracted facts, contradicting the read-only contract. Use an immutable record/value object with a builder or a package-private mutable accumulator converted at the extraction boundary. |
+| Medium | `eval/attribute/AttributeExtractor` | This class is very large and mixes regex catalogs, text extraction, structured-field mapping, and attribute-specific interpretation. Split by attribute families (e.g. `SizeExtractor`, `ComponentExtractor`, `ConditionExtractor`) and move dictionaries/patterns into focused classes. Keep `BikeAttributesExtractor` as the coordinator. |
+| Medium | `alert/AlertRepository` and change set `005-notification` | There is no unique constraint enforcing notification deduplication. The normal single scheduler path is sequential, but multiple instances or a crash after Telegram accepts a message and before `recordSent` can duplicate alerts. Add an idempotency key/unique index and define delivery as at-least-once or use an outbox if stronger delivery guarantees are needed. |
+| Low | `CrawlProperties`, `TelegramProperties`, `BuyerProperties` | Configuration records have limited validation. Invalid negative intervals/batch sizes, reversed frame bounds, or malformed URLs fail late or behave oddly. Add Jakarta validation constraints and validate cross-field rules at startup. |
+| Low | `SkelbiuClient`, `TelegramClient` | Clients build their own fixed `HttpClient`s, making timeouts and transport behavior less configurable/testable. Consider injected client configuration if retry policy, proxy support, or integration testing becomes necessary. Avoid automatic retries for source-site blocking responses. |
+
+### Suggested order
+
+1. Guard full-sweep deletion against parser/layout failures and add explicit crawl health/coverage metrics.
+2. Bound and prioritize alert candidate queries; enforce notification idempotency in the database.
+3. Validate runtime configuration and define whether the app will ever run multiple instances.
+4. If evaluation becomes production behavior, first define its lifecycle and persistence contract, then make extracted results immutable and split `AttributeExtractor` by responsibility.
+
+## 5. Refactoring plan: readability, naming, and design
+
+The project has a reasonable starting structure, but the uneven size of classes and methods makes the code harder to scan than its overall scope requires. Refactor in small steps around existing behavior, with focused tests for each extracted unit. Avoid adding design-pattern layers unless they make an actual change point easier to understand or test.
+
+### Existing architecture and patterns
+
+- **Layered structure:** schedulers trigger services; services coordinate clients, parsers, and repositories. This is clear in `crawl` and `alert` and should remain the default dependency direction.
+- **Repository pattern:** `ListingRepository`, `AlertRepository`, and `EvalRepository` centralize SQL. They use `JdbcClient` directly, which is appropriate for this small application; introducing ORM abstractions would add indirection without a demonstrated need.
+- **Boundary adapters:** `SkelbiuClient` and `TelegramClient` isolate remote protocols. Parsers translate source HTML into domain records. This is a useful separation and a natural seam for future HTTP/parser tests.
+- **Configuration and transfer records:** records such as `CrawlProperties`, `Listing`, and `AlertRepository.Candidate` make data boundaries fairly easy to recognize.
+- **Rule pipeline:** the evaluation code normalizes text, extracts facts, merges sources, then evaluates checks. This is a good functional pipeline, but its implementation is concentrated in large utility classes.
+- **No meaningful GoF Strategy/Factory hierarchy is needed yet:** `CrawlService.Mode` and the configured alert rules are simple enough as-is. Split behaviors only if modes gain materially different policies or are independently configured.
+
+### Concrete readability and design improvements
+
+| Priority | Location | Refactoring |
+|---|---|---|
+| High | `eval/attribute/AttributeExtractor` | Split the roughly 600-line class by concepts: prose extraction, structured-field mapping, and focused attribute families (size/wheels, components, condition/signals, identity). Keep one small facade that assembles `BikeAttributes`. Give regexes names that describe the input and output, and group related patterns with the code that uses them. This is the largest readability win. |
+| High | `crawl/CrawlService.crawlCategory` | Extract page traversal and sweep-completion decisions from run recording and repository updates. Use a small result object such as `CategoryCrawlResult` to report pages read, whether a true end was observed, counts, and status. Make the destructive rule explicit: removal is allowed only when the traversal result proves adequate coverage. This should also address the parser-health risk above. |
+| High | `eval/attribute/BikeAttributes` and `BikeAttributesExtractor.merge` | Replace public mutable fields and mutable collections with an immutable result (record or final fields plus defensive copies). Use a builder/accumulator only inside extraction, then freeze the result. This makes the documented “read-only” contract true and prevents later rule code from mutating extraction output. |
+| Medium | `eval/attribute/BikeAttributesExtractor.merge` | The many repeated `pick(...)` calls are comprehensive but difficult to scan. Group merge logic into named helpers by family, while preserving one explicit source-priority policy. Keep contradiction handling centralized so field-specific exceptions remain visible. |
+| Medium | `eval/prefilter/PreFilter.evaluate` | Move check construction into named check components or a compact ordered list of check functions only if the rules need independent configuration/testing. At present the check methods are readable, but the class also owns attribute extraction. Inject the extractor and keep orchestration separate from rule policy. |
+| Medium | `alert/AlertRules` | Separate candidate eligibility from frame-size parsing and detail-wait policy. Rename `matches` to a domain-specific name such as `matchesAlertFilters`, or return a decision/reason result rather than a bare boolean if alert diagnostics are needed. Keep parsing close to the listing-field model if other consumers need it. |
+| Medium | `crawl/CrawlLock` | Replace inheritance from `ReentrantLock` with composition and a narrow API (e.g. `tryAcquire`/`release` or an `AutoCloseable` lease). The bean should express the app's coordination purpose rather than expose every lock operation. If multi-instance deployment is supported, use a database/advisory lock instead; otherwise state the single-instance assumption. |
+| Medium | `AlertService.run` / `AlertRepository` | Make candidate processing explicit and bounded. Prefer a `findCandidates` query with a documented ordering and limit, or separate bounded retrieval methods. Encapsulate “check, send, record” for one candidate in a named method returning a result, which makes error and retry behavior easier to read. |
+| Low | Throughout `eval`, especially `AttributeExtractor`, `ComponentClassifier`, and `BikeAttributesExtractor` | Replace opaque local names and parameter abbreviations (`t`, `a`, `s`, `d`, `r`, `g`, `in`) with domain names where they persist beyond a tiny expression (`text`, `attributes`, `structured`, `description`, `result`, `groupset`, `listing`). Replace dictionary helper `e(...)` with `entry(...)`; use descriptive names for pattern groups. Tiny conventional lambda names are fine when the expression is local and obvious. |
+| Low | `CrawlService`, `DetailService`, `AlertService` | Replace broad `catch (Exception)` boundaries where practical with expected exception categories plus a final scheduler boundary. This will make it easier to tell which failures are recoverable and which indicate programming defects. Preserve scheduler-level protection so jobs continue on later intervals. |
+| Low | `CrawlProperties`, `TelegramProperties`, `BuyerProperties` | Add startup validation and clearer units/names for values such as `pauseMs`; validate positive limits, page ranges, URLs, and min/max relationships. Keep property names stable unless a migration path is provided. |
+
+### Naming guidance with concrete examples
+
+Prefer names that describe the domain action or value, especially at public/package boundaries:
+
+- `CrawlService.run(mode)` → `runCrawl(mode)` or `crawlConfiguredCategories(mode)`.
+- `crawlCategory(...)` → `crawlCategoryPages(...)` (the method both fetches pages and persists listings today; after extraction, reserve `crawlCategory` for the coordinator).
+- `SkelbiuClient.get(url)` → `fetchHtml(url)`.
+- `AlertRules.matches(candidate)` → `matchesAlertFilters(candidate)`.
+- `AlertRepository.map(...)` → `mapCandidateRow(...)`.
+- `AttributeExtractor.tri(...)` → `extractBooleanFact(...)` or a more specific signal helper.
+- `AttributeExtractor.e(...)` / `ComponentClassifier.e(...)` → `entry(...)`.
+- `BikeAttributesExtractor.merge(s, d, t)` → `mergeSources(structured, description, title)`.
+
+These are examples, not a requirement to rename everything mechanically. Preserve short names for well-known concepts (`URL`, `ID`, `HTTP`) and avoid method names so generic that callers must open the implementation to learn the operation.
+
+### Recommended sequence
+
+1. **Lock in current behavior:** add/retain focused tests around crawl completion/removal, extraction source conflicts, and alert ordering/idempotency before moving logic. Existing tests cover many rules; prioritize uncovered high-risk behavior.
+2. **Improve crawl safety and method boundaries:** extract page traversal/completion result, then gate removal on explicit coverage. Rename the extracted operations as part of the move.
+3. **Split `AttributeExtractor`:** move one coherent family at a time and keep tests passing at each step. Avoid rewriting regex semantics during a structural move; tune recognition separately against fixtures.
+4. **Make extracted analysis immutable:** introduce a builder internally, then expose immutable facts/results to `PreFilter` and report code.
+5. **Tighten alert processing and coordination:** bound candidate loading, persist deduplication constraints, and decide/document single-instance versus multi-instance locking.
+6. **Apply naming and validation cleanup:** make scoped renames after responsibilities are clearer; add configuration validation as a separate change.
+
+## 6. Current scope limits
+
+The project currently implements collection, price history, basic Telegram filtering, and a rule-based experimental pre-filter. It does not yet implement the proposed AI extraction/scoring/evaluation pipeline, persistent evaluation results, model benchmarking, or image analysis. The pre-filter report is diagnostic and read-only; it is not an automatic recommendation engine.
