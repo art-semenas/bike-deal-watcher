@@ -1,0 +1,247 @@
+package dev.bikemonitor.crawl;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.bikemonitor.alert.AlertRepository;
+import dev.bikemonitor.eval.attribute.ListingInput;
+import dev.bikemonitor.eval.prefilter.EvalRepository;
+import dev.bikemonitor.listing.Listing;
+import dev.bikemonitor.listing.ListingRepository;
+import dev.bikemonitor.skelbiu.BlockedException;
+import dev.bikemonitor.skelbiu.PageGoneException;
+import dev.bikemonitor.skelbiu.SkelbiuClient;
+import dev.bikemonitor.skelbiu.SkelbiuDetailParser;
+import dev.bikemonitor.skelbiu.SkelbiuParser;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.jdbc.JdbcTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * SQL and crawl logic against a throwaway PostgreSQL with the real Liquibase changelog. The site is mocked.
+ * Skipped when Docker is not running. Every test is rolled back.
+ */
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Testcontainers(disabledWithoutDocker = true)
+class CrawlDatabaseTest {
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17");
+
+    private static final String GRAVEL = "gravel-krosiniai-dviraciai";
+    private static final String CITY = "miesto-dviraciai";
+    private static final String BASE = "https://www.skelbiu.lt/skelbimai/transportas/dviraciai/";
+    private static final String LISTING_PAGE = "<div class='item-title-container'><h1>x</h1></div>";
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final SkelbiuClient site = mock(SkelbiuClient.class);
+    private final OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+    private ListingRepository listings;
+    private CrawlRunRepository runs;
+
+    @BeforeEach
+    void setUp() {
+        listings = new ListingRepository(jdbc, mapper);
+        runs = new CrawlRunRepository(jdbc);
+    }
+
+    private static CrawlProperties props(String... categories) {
+        return new CrawlProperties(1, 10, 200, 0, List.of(categories).stream().map(c -> BASE + c + "/").toList(),
+                List.of(GRAVEL), 50, Duration.ofHours(24), 20, Duration.ofDays(3));
+    }
+
+    private void crawl(CrawlService.Mode mode, String... categories) {
+        new CrawlService(site, new SkelbiuParser(), listings, runs, props(categories), new CrawlLock()).run(mode);
+    }
+
+    private void checkGone(String... categories) {
+        new GoneCheckService(site, new SkelbiuDetailParser(), listings, props(categories), new CrawlLock()).checkMissing();
+    }
+
+    private static String url(long id) {
+        return "https://www.skelbiu.lt/skelbimai/x-" + id + ".html";
+    }
+
+    private static String page(long... ids) {
+        StringBuilder html = new StringBuilder("<html>");
+        for (long id : ids) {
+            html.append("<a class='standard-list-item' data-item-id='").append(id).append("' href='").append(url(id))
+                    .append("'><div class='collapsed-info'><div class='title'>Bike ").append(id)
+                    .append("</div><div class='price'>700 €</div><div class='second-line'>Vilnius, prieš 1 d.</div></div></a>");
+        }
+        return html.toString();
+    }
+
+    private void save(long id, String price, String category, OffsetDateTime when) {
+        listings.upsert(new Listing(id, url(id), "Bike " + id, new BigDecimal(price), "EUR", "Vilnius", null,
+                List.of(), null), category, when);
+    }
+
+    private String status(long externalId) {
+        return jdbc.sql("SELECT status FROM listing WHERE external_id = :id").param("id", externalId)
+                .query(String.class).single();
+    }
+
+    private List<String> modes() {
+        return jdbc.sql("SELECT mode FROM crawl_run ORDER BY id").query(String.class).list();
+    }
+
+    // --- categories
+
+    @Test
+    void listingStaysInGravelAfterAnotherCategoryIsCrawled() {
+        save(1, "700", GRAVEL, now);
+        save(1, "700", CITY, now);
+
+        assertEquals(1, listings.findPendingDetails(List.of(GRAVEL), 10).size());
+        List<ListingInput> gravel = new EvalRepository(jdbc, mapper).activeListings(List.of(GRAVEL));
+        assertEquals(GRAVEL, gravel.get(0).category());
+        AlertRepository alerts = new AlertRepository(jdbc, mapper);
+        List<AlertRepository.Candidate> candidates = alerts.newListings(List.of(GRAVEL), now.minusHours(1));
+        assertEquals(1, candidates.size());
+        assertTrue(candidates.get(0).categories().containsAll(List.of(GRAVEL, CITY)));
+        assertEquals(1, alerts.newListings(List.of(CITY, GRAVEL), now.minusHours(1)).size());
+        assertTrue(alerts.newListings(List.of("bmx"), now.minusHours(1)).isEmpty());
+    }
+
+    @Test
+    void priceDropIsFoundOnce() {
+        save(1, "700", GRAVEL, now.minusDays(2));
+        save(1, "600", GRAVEL, now);
+        save(2, "700", GRAVEL, now.minusDays(2));
+        save(2, "690", GRAVEL, now);
+        AlertRepository alerts = new AlertRepository(jdbc, mapper);
+
+        List<AlertRepository.Candidate> drops = alerts.priceDrops(List.of(GRAVEL), now.minusHours(1), 5);
+        assertEquals(1, drops.size());
+        assertEquals(0, new BigDecimal("700").compareTo(drops.get(0).oldPrice()));
+        alerts.recordSent(drops.get(0), now);
+        assertTrue(alerts.priceDrops(List.of(GRAVEL), now.minusHours(1), 5).isEmpty());
+    }
+
+    // --- catch-up sweep
+
+    @Test
+    void incrementalRunBecomesFullSweepOnlyWhenOverdue() throws Exception {
+        when(site.fetchPage(any(), anyInt())).thenReturn(page(1, 2));
+
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        assertEquals(List.of("full", "incremental"), modes());
+
+        jdbc.sql("UPDATE crawl_run SET started_at = started_at - interval '25 hours'").update();
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        assertEquals(List.of("full", "incremental", "full"), modes());
+    }
+
+    @Test
+    void failedSweepIsRetriedAfterAnHourNotAtOnce() throws Exception {
+        when(site.fetchPage(any(), anyInt())).thenReturn("<html>changed layout</html>");
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        assertEquals("failed", jdbc.sql("SELECT status FROM crawl_run").query(String.class).single());
+
+        assertFalse(runs.isFullSweepDue(GRAVEL, Duration.ofHours(24), now.plusMinutes(30)));
+        assertTrue(runs.isFullSweepDue(GRAVEL, Duration.ofHours(24), now.plusMinutes(70)));
+        assertTrue(runs.isFullSweepDue(CITY, Duration.ofHours(24), now));
+    }
+
+    // --- sold bikes
+
+    @Test
+    void onlyListingsTheSiteReportsAsGoneAreRemoved() throws Exception {
+        for (long id = 1; id <= 5; id++) {
+            save(id, "700", GRAVEL, now.minusDays(40));
+        }
+        when(site.fetchPage(any(), anyInt())).thenReturn(page(1));
+        when(site.fetchListing(url(2))).thenThrow(new PageGoneException(410, url(2)));
+        when(site.fetchListing(url(3))).thenReturn(LISTING_PAGE);
+        when(site.fetchListing(url(4))).thenReturn("<html>something else</html>");
+        when(site.fetchListing(url(5))).thenThrow(new PageGoneException(404, url(5)));
+
+        crawl(CrawlService.Mode.FULL, GRAVEL);
+        assertEquals("active", status(2), "the sweep alone removes nothing");
+        checkGone(GRAVEL);
+
+        assertEquals(List.of("active", "removed", "active", "active", "removed"),
+                List.of(status(1), status(2), status(3), status(4), status(5)));
+        verify(site, never()).fetchListing(url(1));
+
+        checkGone(GRAVEL);
+        verify(site, times(1)).fetchListing(url(3)); // not asked again before gone-recheck
+
+        when(site.fetchPage(any(), anyInt())).thenReturn(page(1, 2));
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        assertEquals("active", status(2), "a listing that is back in the list is active again");
+    }
+
+    @Test
+    void truncatedSweepDoesNotLookForRemovedListings() throws Exception {
+        save(9, "700", GRAVEL, now.minusDays(40));
+        when(site.fetchPage(any(), anyInt())).thenReturn(page(1, 2))
+                .thenThrow(new PageGoneException(410, "page 2"));
+
+        crawl(CrawlService.Mode.FULL, GRAVEL);
+        checkGone(GRAVEL);
+
+        assertFalse(jdbc.sql("SELECT complete FROM crawl_run").query(Boolean.class).single());
+        verify(site, never()).fetchListing(any());
+    }
+
+    @Test
+    void goneCheckStartsWithGravelAndStopsWhenBlocked() throws Exception {
+        save(1, "700", CITY, now.minusDays(60));
+        save(2, "700", GRAVEL, now.minusDays(40));
+        when(site.fetchPage(contains(GRAVEL), anyInt())).thenReturn(page(11));
+        when(site.fetchPage(contains(CITY), anyInt())).thenReturn(page(12));
+        when(site.fetchListing(any())).thenThrow(new BlockedException(403, "x"));
+
+        crawl(CrawlService.Mode.FULL, CITY, GRAVEL);
+        checkGone(CITY, GRAVEL);
+
+        verify(site, times(1)).fetchListing(any());
+        verify(site).fetchListing(url(2));
+        assertEquals("active", status(2));
+    }
+
+    @Test
+    void unreadablePagesStopTheBatch() throws Exception {
+        for (long id = 1; id <= 6; id++) {
+            save(id, "700", GRAVEL, now.minusDays(40));
+        }
+        when(site.fetchPage(any(), anyInt())).thenReturn(page(11));
+        when(site.fetchListing(any())).thenReturn("<html>captcha</html>");
+
+        crawl(CrawlService.Mode.FULL, GRAVEL);
+        checkGone(GRAVEL);
+
+        verify(site, times(3)).fetchListing(any());
+    }
+}
