@@ -1,5 +1,6 @@
 package dev.bikemonitor.eval.prefilter;
 
+import dev.bikemonitor.eval.attribute.HeightRange;
 import dev.bikemonitor.eval.attribute.ListingInput;
 
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -42,6 +44,7 @@ class BuyerRulesTest {
             "180, Orbea Terra dydis L, PASS, SIZE_BRAND_CHART",
             "180, Giant Revolt dydis M/L, PASS, SIZE_BRAND_CHART",
             "188, Giant Revolt dydis M/L, UNKNOWN, SIZE_BRAND_CHART",
+            "180, Canyon dydis XXL, FAIL, SIZE_BRAND_CHART",
             // brands with sizes in cm
             "180, Trek Checkpoint dydis 56 cm, PASS, SIZE_BRAND_CHART",
             "180, Trek Checkpoint dydis 52 cm, FAIL, SIZE_BRAND_CHART",
@@ -67,6 +70,41 @@ class BuyerRulesTest {
         assertEquals("SIZE_LISTING_RANGE", fits.reasonCode());
         assertEquals(CheckStatus.PASS, fits.status());
         assertEquals(CheckStatus.FAIL, check(run(p, "Canyon dydis M", "160-172 ūgiui", "700"), "size").status());
+    }
+
+    /** Wording taken from real listings. */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "Shimano 105, dydis M (169-179), bėgiai 2x11; 169; 179",
+            "Nauja karbonas, L dydis (tinka ~174–186 cm); 174; 186",
+            "L dydžio rėmas (180-190cm). Dviratis yra; 180; 190",
+            "L remo dydis, dydis L tiktu 181–192 cm.; 181; 192",
+            "Dydis: M (tinka 173–185 cm); 173; 185",
+            "dydis: L (ūgiui apie 177 - 193); 177; 193"})
+    void heightRangeWithoutAHeightWord(String description, int min, int max) {
+        PreFilterResult r = run(profile(180, MechanicalDiscPolicy.REJECT), "Gravel", description, "700");
+        assertEquals(new HeightRange(min, max), r.attributes().riderHeight.value());
+    }
+
+    @Test
+    void otherNumberRangesAreNotHeights() {
+        for (String text : List.of("parduodu 170-180 eur", "stabdžių diskai 160-180", "dydis 160-180 mm")) {
+            PreFilterResult r = run(profile(180, MechanicalDiscPolicy.REJECT), "Gravel", text, "700");
+            assertFalse(r.attributes().riderHeight.known(), text);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Ieškau gravel dviračio, TYPE_WANTED_AD",
+            "Pirkciau Graveliuka XL 58-61, TYPE_WANTED_AD",
+            "Perku gravel dviratį, TYPE_WANTED_AD",
+            "Ridley Kanzo Fast L (Frameset), TYPE_FRAMESET",
+            "Superior xr gr 9.7 2026 gravel framesetas XL, TYPE_FRAMESET",
+            "Rondo Ruut Cf2 (Carbon 56cm rėmas - L dydis), TYPE_BY_CATEGORY",
+            "Cube Nuroad gravel, TYPE_GRAVEL_KEYWORD"})
+    void wantedAdsAndFramesetsAreNotBikesForSale(String title, String code) {
+        assertEquals(code, check(run(profile(180, MechanicalDiscPolicy.REJECT), title, null, "700"), "type").reasonCode());
     }
 
     @Test

@@ -11,6 +11,10 @@ import dev.bikemonitor.eval.attribute.Signal;
 import dev.bikemonitor.eval.attribute.SignalType;
 import dev.bikemonitor.eval.attribute.Source;
 import dev.bikemonitor.eval.attribute.WheelSize;
+import dev.bikemonitor.eval.text.KeywordRule;
+import dev.bikemonitor.eval.text.Keywords;
+import dev.bikemonitor.eval.text.NormalizedText;
+import dev.bikemonitor.eval.text.TextNormalizer;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -77,6 +81,15 @@ public final class PreFilter {
     }
 
     private PreFilterResult.Check type(ListingInput in, BikeAttributes a) {
+        NormalizedText title = TextNormalizer.normalize(in.title());
+        KeywordRule.Hit wanted = Keywords.WANTED.firstPositive(title);
+        if (wanted != null) {
+            return check("type", CheckStatus.FAIL, "TYPE_WANTED_AD", title.span(wanted.start(), wanted.end()));
+        }
+        KeywordRule.Hit frameset = Keywords.FRAMESET.firstPositive(title);
+        if (frameset != null) {
+            return check("type", CheckStatus.FAIL, "TYPE_FRAMESET", title.span(frameset.start(), frameset.end()));
+        }
         Fact<BikeType> bt = a.bikeType;
         if (bt.known() && (bt.value() == BikeType.GRAVEL || bt.value() == BikeType.CYCLOCROSS)) {
             return check("type", CheckStatus.PASS, "TYPE_GRAVEL_KEYWORD", bt.evidence());

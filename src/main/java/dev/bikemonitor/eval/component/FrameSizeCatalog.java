@@ -52,11 +52,14 @@ public final class FrameSizeCatalog {
             size("Giant", "L", null, 179, 191),
             size("Giant", "XL", null, 189, 200),
 
+            // "2XS" and "2XL" in the maker's naming; the open ends are closed at 155 and 205
+            size("Canyon", "XXS", null, 155, 166),
             size("Canyon", "XS", null, 166, 172),
             size("Canyon", "S", null, 172, 178),
             size("Canyon", "M", null, 178, 184),
             size("Canyon", "L", null, 184, 190),
             size("Canyon", "XL", null, 190, 196),
+            size("Canyon", "XXL", null, 196, 205),
 
             // Speedster Gravel; the Addict Gravel ranges are wider
             size("Scott", "XS", 49, 158, 167),

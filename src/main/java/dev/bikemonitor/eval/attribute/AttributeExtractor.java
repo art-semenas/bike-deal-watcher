@@ -54,7 +54,12 @@ public final class AttributeExtractor {
     private static final Pattern HEIGHT_A = Pattern.compile(
             "(?<![0-9])(1[5-9]\\d)\\s*-\\s*(1[5-9]\\d)\\s*(?:cm)?\\s*(?:ugi\\w*|height|rider)");
     private static final Pattern HEIGHT_B = Pattern.compile(
-            "(?:ugi\\w*|height)\\s*[:=-]?\\s*(?:nuo\\s*)?(1[5-9]\\d)\\s*(?:-|iki|to)\\s*(1[5-9]\\d)");
+            "(?:ugi\\w*|height)\\s*[:=-]?\\s*(?:(?:nuo|apie|mazdaug)\\s*)?~?\\s*(1[5-9]\\d)\\s*(?:-|iki|to)\\s*(1[5-9]\\d)");
+    /** "dydis M (169-179)", "tinka ~174-186 cm", "L dydis (180-190cm)": a range right after a size word, no height word. */
+    private static final Pattern HEIGHT_C = Pattern.compile(
+            "(?<![a-z0-9])(?:dyd[iz]\\w*|size|" + REM + "|tinka\\w*|tiktu)[\\s:(~+-]*(?:(?:xxs|xs|s|m|l|xl|xxl)(?![a-z0-9]))?"
+                    + "[\\s:(~+-]*(?:" + REM + "|tinka|mazdaug|apie)?[\\s:(~+-]*"
+                    + "(1[5-9]\\d)\\s*-\\s*(1[5-9]\\d)(?![0-9])(?!\\s*(?:mm|eur|e(?![a-z])|\u20ac))");
 
     private static final String MAT = "(karbonin\\w*|carbon\\w*|aliumin\\w*|alumin\\w*|alloy|alu(?![a-z0-9])|plien\\w*|steel|chromoly|titan\\w*)";
     private static final Pattern FRAME_A = Pattern.compile("(?<![a-z0-9])(?:" + REM + "|frame)(?![a-z0-9])\\s*(?:is|-|:|=)?\\s*" + MAT);
@@ -322,13 +327,13 @@ public final class AttributeExtractor {
 
     static Fact<HeightRange> height(NormalizedText t, Source src) {
         String s = t.plain();
-        for (Pattern p : new Pattern[]{HEIGHT_A, HEIGHT_B}) {
+        for (Pattern p : new Pattern[]{HEIGHT_A, HEIGHT_B, HEIGHT_C}) {
             Matcher m = p.matcher(s);
             if (m.find()) {
                 int a = Integer.parseInt(m.group(1));
                 int b = Integer.parseInt(m.group(2));
                 return Fact.of(new HeightRange(Math.min(a, b), Math.max(a, b)),
-                        t.snippet(m.start(), m.end(), 4), src, Confidence.HIGH);
+                        t.snippet(m.start(), m.end(), 4), src, p == HEIGHT_C ? Confidence.MEDIUM : Confidence.HIGH);
             }
         }
         return Fact.unknown();

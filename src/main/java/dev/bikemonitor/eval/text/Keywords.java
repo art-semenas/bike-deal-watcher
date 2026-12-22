@@ -46,6 +46,11 @@ public final class Keywords {
     public static final KeywordRule NEW_BIKE = KeywordRule.plain(
             "naujas\\s+dviratis|nauji\\s+dviratis|nauja\\s+dviratis|visiskai\\s+naujas|brand\\s*new");
 
+    // not a bike for sale (title only)
+    public static final KeywordRule WANTED = KeywordRule.plain(
+            "(?:perku|superku|pirkciau|pirksiu|ieskau|ieskome)(?![a-z0-9])");
+    public static final KeywordRule FRAMESET = KeywordRule.plain("frame\\s?set\\w*");
+
     // bike type
     public static final KeywordRule GRAVEL = KeywordRule.plain("gravel\\w*|cyclo-?cross\\w*|krosin\\w*|cx(?![a-z0-9])|cross\\s*bike");
     public static final KeywordRule KIDS = KeywordRule.plain(
