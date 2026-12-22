@@ -1,2 +1,0 @@
-ALTER TABLE crawl_run ADD COLUMN mode VARCHAR(12) NOT NULL DEFAULT 'legacy';
-ALTER TABLE crawl_run ADD COLUMN removed_count INT NOT NULL DEFAULT 0;

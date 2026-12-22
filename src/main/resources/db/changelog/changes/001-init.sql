@@ -1,3 +1,8 @@
+--liquibase formatted sql
+
+--changeset bikemonitor:001-init
+--preconditions onFail:MARK_RAN onError:HALT
+--precondition-sql-check expectedResult:0 select count(*) from information_schema.tables where table_schema = current_schema() and table_name = 'listing'
 CREATE TABLE listing (
     id              BIGSERIAL PRIMARY KEY,
     external_id     BIGINT        NOT NULL UNIQUE,

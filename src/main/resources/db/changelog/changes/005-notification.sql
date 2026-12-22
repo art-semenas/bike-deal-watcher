@@ -1,3 +1,8 @@
+--liquibase formatted sql
+
+--changeset bikemonitor:005-notification
+--preconditions onFail:MARK_RAN onError:HALT
+--precondition-sql-check expectedResult:0 select count(*) from information_schema.tables where table_schema = current_schema() and table_name = 'notification'
 CREATE TABLE notification (
     id         BIGSERIAL PRIMARY KEY,
     listing_id BIGINT      NOT NULL REFERENCES listing (id) ON DELETE CASCADE,

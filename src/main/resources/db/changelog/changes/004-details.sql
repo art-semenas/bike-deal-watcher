@@ -1,3 +1,8 @@
+--liquibase formatted sql
+
+--changeset bikemonitor:004-details
+--preconditions onFail:MARK_RAN onError:HALT
+--precondition-sql-check expectedResult:0 select count(*) from information_schema.columns where table_schema = current_schema() and table_name = 'listing' and column_name = 'details'
 ALTER TABLE listing ADD COLUMN description TEXT;
 ALTER TABLE listing ADD COLUMN details JSONB;
 ALTER TABLE listing ADD COLUMN details_fetched_at TIMESTAMPTZ;

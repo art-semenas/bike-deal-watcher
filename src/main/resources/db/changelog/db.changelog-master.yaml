@@ -1,0 +1,19 @@
+# Every schema change is a new file in changes/ (006-..., 007-...). Never edit one that has already run.
+# 001-005 were first applied by Flyway. Their preconditions skip them on a database that already has the schema,
+# so an existing database keeps its data and only gets recorded as up to date. New files need no precondition.
+databaseChangeLog:
+  - include:
+      file: changes/001-init.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/002-crawl-run-mode.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/003-category.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/004-details.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/005-notification.sql
+      relativeToChangelogFile: true
