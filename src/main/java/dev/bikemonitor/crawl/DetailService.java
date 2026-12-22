@@ -34,17 +34,17 @@ public class DetailService {
         this.lock = lock;
     }
 
-    /** Reads the pages of one batch of listings that have no description yet. */
-    public void fetchPending() {
+    /** Reads one batch of listings that have no description yet. False: blocked or stopped, make no more requests now. */
+    public boolean fetchPending() {
         if (!lock.tryLock()) {
             log.info("A crawl is running, details will be fetched next time");
-            return;
+            return true;
         }
         try {
             List<ListingRepository.Pending> pending =
                     repository.findPendingDetails(props.detailsCategories(), props.detailsBatch());
             if (pending.isEmpty()) {
-                return;
+                return true;
             }
             log.info("Fetching details for {} listings", pending.size());
 
@@ -63,10 +63,10 @@ public class DetailService {
                     log.info("Listing {} is gone (HTTP {}), marked as removed", p.url(), e.getStatus());
                 } catch (BlockedException e) {
                     log.error("Blocked by the site ({}), stopping", e.getMessage());
-                    return;
+                    return false;
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    return;
+                    return false;
                 } catch (Exception e) {
                     repository.markDetailsFailed(p.id());
                     failed++;
@@ -77,11 +77,12 @@ public class DetailService {
                         Thread.sleep(props.pauseMs());
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
-                        return;
+                        return false;
                     }
                 }
             }
             log.info("Details batch done: ok={}, gone={}, failed={}", ok, gone, failed);
+            return true;
         } finally {
             lock.unlock();
         }

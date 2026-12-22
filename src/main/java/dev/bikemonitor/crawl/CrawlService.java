@@ -8,7 +8,6 @@ import dev.bikemonitor.skelbiu.SkelbiuClient;
 import dev.bikemonitor.skelbiu.SkelbiuParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -17,6 +16,7 @@ import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class CrawlService {
@@ -25,30 +25,38 @@ public class CrawlService {
 
     private static final Logger log = LoggerFactory.getLogger(CrawlService.class);
 
-    /** If a sweep would remove more than this share of a category's active listings, assume something is wrong. */
-    private static final double MAX_REMOVED_SHARE = 0.3;
+    /** Longer than one batch of listing pages, so a crawl waits for the batch instead of being skipped. */
+    private static final long LOCK_WAIT_MINUTES = 15;
 
     private final SkelbiuClient client;
     private final SkelbiuParser parser;
     private final ListingRepository repository;
-    private final JdbcClient jdbc;
+    private final CrawlRunRepository runs;
     private final CrawlProperties props;
     private final CrawlLock lock;
 
     public CrawlService(SkelbiuClient client, SkelbiuParser parser, ListingRepository repository,
-                        JdbcClient jdbc, CrawlProperties props, CrawlLock lock) {
+                        CrawlRunRepository runs, CrawlProperties props, CrawlLock lock) {
         this.client = client;
         this.parser = parser;
         this.repository = repository;
-        this.jdbc = jdbc;
+        this.runs = runs;
         this.props = props;
         this.lock = lock;
     }
 
-    /** Crawls every configured category one after another. */
+    /**
+     * Crawls every configured category one after another. An incremental run becomes a full sweep for a category
+     * whose last one is too old, so sweeps also happen when the app is not running at the scheduled hour.
+     */
     public void run(Mode mode) {
-        if (!lock.tryLock()) {
-            log.warn("Another crawl is still running, skipping {}", mode);
+        try {
+            if (!lock.tryLock(LOCK_WAIT_MINUTES, TimeUnit.MINUTES)) {
+                log.warn("Another crawl is still running, skipping {}", mode);
+                return;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return;
         }
         try {
@@ -56,7 +64,12 @@ public class CrawlService {
             for (int i = 0; i < categories.size(); i++) {
                 String url = categories.get(i);
                 try {
-                    crawlCategory(mode, url);
+                    boolean overdue = mode == Mode.INCREMENTAL && runs.isFullSweepDue(
+                            categoryKey(url), props.fullMaxAge(), OffsetDateTime.now(ZoneOffset.UTC));
+                    if (overdue) {
+                        log.info("{}: no full sweep in the last {}, running one now", categoryKey(url), props.fullMaxAge());
+                    }
+                    crawlCategory(overdue ? Mode.FULL : mode, url);
                 } catch (BlockedException e) {
                     log.error("Blocked by the site ({}), aborting the whole run", e.getMessage());
                     return;
@@ -83,15 +96,7 @@ public class CrawlService {
     private void crawlCategory(Mode mode, String categoryUrl) throws Exception {
         String category = categoryKey(categoryUrl);
         OffsetDateTime started = OffsetDateTime.now(ZoneOffset.UTC);
-        long runId = jdbc.sql("""
-                        INSERT INTO crawl_run (started_at, mode, category, status)
-                        VALUES (:t, :mode, :category, 'running') RETURNING id
-                        """)
-                .param("t", started)
-                .param("mode", mode.name().toLowerCase())
-                .param("category", category)
-                .query(Long.class)
-                .single();
+        long runId = runs.start(mode, category, started);
 
         int maxPages = mode == Mode.FULL ? props.fullMaxPages() : props.incrementalMaxPages();
         Set<Long> seen = new HashSet<>();
@@ -99,7 +104,7 @@ public class CrawlService {
         int parsed = 0;
         int created = 0;
         int priceChanges = 0;
-        int removed = 0;
+        boolean complete = false;
         String status = "failed";
 
         try {
@@ -123,6 +128,9 @@ public class CrawlService {
                 }
                 if (page == 1) {
                     firstRawSize = listings.size();
+                    if (listings.isEmpty()) {
+                        throw new IllegalStateException("No listings on the first page, the layout may have changed");
+                    }
                 }
                 lastRawSize = listings.size();
                 // skip ids already seen in this run (promoted cards, or a site that repeats the last page)
@@ -158,44 +166,22 @@ public class CrawlService {
             }
 
             if (mode == Mode.FULL) {
-                if (reachedEnd && pages > 0) {
-                    removed = markRemoved(category, started);
+                complete = reachedEnd && pages > 0;
+                if (complete) {
+                    log.info("{}: {} active listings were not in the list, their pages will be checked",
+                            category, repository.countMissing(category, started));
                 } else {
                     log.warn("{}: full sweep did not reach the real end of the list (truncated or stopped early), "
-                            + "not marking removed listings", category);
+                            + "not looking for removed listings", category);
                 }
             }
             status = "ok";
         } finally {
-            jdbc.sql("""
-                            UPDATE crawl_run
-                               SET finished_at = :t, pages = :pages, parsed = :parsed, new_count = :new,
-                                   price_changes = :pc, removed_count = :removed, status = :status
-                             WHERE id = :id
-                            """)
-                    .param("t", OffsetDateTime.now(ZoneOffset.UTC))
-                    .param("pages", pages)
-                    .param("parsed", parsed)
-                    .param("new", created)
-                    .param("pc", priceChanges)
-                    .param("removed", removed)
-                    .param("status", status)
-                    .param("id", runId)
-                    .update();
-            log.info("Run {} ({} {}) {}: pages={}, parsed={}, new={}, priceChanges={}, removed={}",
-                    runId, mode, category, status, pages, parsed, created, priceChanges, removed);
+            runs.finish(runId, new CrawlRunRepository.Result(pages, parsed, created, priceChanges, complete, status),
+                    OffsetDateTime.now(ZoneOffset.UTC));
+            log.info("Run {} ({} {}) {}: pages={}, parsed={}, new={}, priceChanges={}, complete={}",
+                    runId, mode, category, status, pages, parsed, created, priceChanges, complete);
         }
-    }
-
-    private int markRemoved(String category, OffsetDateTime sweepStart) {
-        long active = repository.countActive(category);
-        long stale = repository.countStale(category, sweepStart);
-        if (active > 0 && stale > active * MAX_REMOVED_SHARE) {
-            log.warn("{}: {} of {} active listings were not seen in this sweep, skipping removal as suspicious",
-                    category, stale, active);
-            return 0;
-        }
-        return repository.markRemoved(category, sweepStart);
     }
 
     /** Last path segment of the category URL, e.g. "miesto-dviraciai". */

@@ -12,10 +12,12 @@ public class CrawlScheduler {
 
     private final CrawlService crawlService;
     private final DetailService detailService;
+    private final GoneCheckService goneCheckService;
 
-    public CrawlScheduler(CrawlService crawlService, DetailService detailService) {
+    public CrawlScheduler(CrawlService crawlService, DetailService detailService, GoneCheckService goneCheckService) {
         this.crawlService = crawlService;
         this.detailService = detailService;
+        this.goneCheckService = goneCheckService;
     }
 
     @Scheduled(initialDelay = 10_000, fixedDelayString = "${crawl.incremental-interval:PT30M}")
@@ -31,9 +33,11 @@ public class CrawlScheduler {
     @Scheduled(initialDelay = 60_000, fixedDelayString = "${crawl.details-interval:PT10M}")
     public void details() {
         try {
-            detailService.fetchPending();
+            if (detailService.fetchPending()) {
+                goneCheckService.checkMissing();
+            }
         } catch (Exception e) {
-            log.error("Fetching details failed", e);
+            log.error("Reading listing pages failed", e);
         }
     }
 

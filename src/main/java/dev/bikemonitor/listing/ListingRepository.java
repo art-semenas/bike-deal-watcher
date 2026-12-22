@@ -59,6 +59,7 @@ public class ListingRepository {
                     .param("now", now)
                     .query(Long.class)
                     .single();
+            saveCategory(id, category, now);
             insertPrice(id, l, now);
             return Outcome.NEW;
         }
@@ -68,7 +69,7 @@ public class ListingRepository {
                         UPDATE listing
                            SET url = :url, title = :title, price = :price, currency = :currency,
                                city = :city, posted_relative = :posted, params = CAST(:params AS jsonb),
-                               image_url = :image, category = :category, status = 'active', last_seen = :now
+                               image_url = :image, status = 'active', last_seen = :now
                          WHERE id = :id
                         """)
                 .param("id", old.id())
@@ -80,9 +81,9 @@ public class ListingRepository {
                 .param("posted", l.postedRelative(), Types.VARCHAR)
                 .param("params", toJson(l))
                 .param("image", l.imageUrl(), Types.VARCHAR)
-                .param("category", category)
                 .param("now", now)
                 .update();
+        saveCategory(old.id(), category, now);
 
         if (samePrice(old.price(), l.price())) {
             return Outcome.UNCHANGED;
@@ -91,31 +92,56 @@ public class ListingRepository {
         return Outcome.PRICE_CHANGED;
     }
 
-    public long countActive(String category) {
-        return jdbc.sql("SELECT count(*) FROM listing WHERE status = 'active' AND category = :category")
+    /** Active listings of the category that were not seen anywhere since the given time. */
+    public long countMissing(String category, OffsetDateTime since) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM listing l
+                          JOIN listing_category lc ON lc.listing_id = l.id AND lc.category = :category
+                         WHERE l.status = 'active' AND l.last_seen < :since
+                        """)
                 .param("category", category)
+                .param("since", since)
                 .query(Long.class)
                 .single();
     }
 
-    public long countStale(String category, OffsetDateTime cutoff) {
+    /**
+     * Active listings that the last complete full sweep of one of their categories did not see, and whose page was
+     * not checked since recheckBefore. Listings of the priority categories come first.
+     */
+    public List<Pending> findMissing(List<String> categories, List<String> priority, OffsetDateTime recheckBefore,
+                                     int limit) {
+        if (categories.isEmpty()) {
+            return List.of();
+        }
         return jdbc.sql("""
-                        SELECT count(*) FROM listing
-                         WHERE status = 'active' AND category = :category AND last_seen < :cutoff
+                        WITH sweep AS (
+                            SELECT category, max(started_at) AS started FROM crawl_run
+                             WHERE mode = 'full' AND complete GROUP BY category
+                        )
+                        SELECT l.id, l.url FROM listing l
+                         WHERE l.status = 'active'
+                           AND (l.gone_checked_at IS NULL OR l.gone_checked_at < :recheckBefore)
+                           AND EXISTS (SELECT 1 FROM listing_category lc JOIN sweep s ON s.category = lc.category
+                                        WHERE lc.listing_id = l.id AND lc.category IN (:categories)
+                                          AND l.last_seen < s.started)
+                         ORDER BY EXISTS (SELECT 1 FROM listing_category lc
+                                           WHERE lc.listing_id = l.id AND lc.category IN (:priority)) DESC,
+                                  l.gone_checked_at NULLS FIRST, l.last_seen, l.id
+                         LIMIT :limit
                         """)
-                .param("category", category)
-                .param("cutoff", cutoff)
-                .query(Long.class)
-                .single();
+                .param("categories", categories)
+                .param("priority", priority == null || priority.isEmpty() ? List.of("") : priority)
+                .param("recheckBefore", recheckBefore)
+                .param("limit", limit)
+                .query((rs, i) -> new Pending(rs.getLong("id"), rs.getString("url")))
+                .list();
     }
 
-    public int markRemoved(String category, OffsetDateTime cutoff) {
-        return jdbc.sql("""
-                        UPDATE listing SET status = 'removed'
-                         WHERE status = 'active' AND category = :category AND last_seen < :cutoff
-                        """)
-                .param("category", category)
-                .param("cutoff", cutoff)
+    public void markGoneChecked(long id, OffsetDateTime now) {
+        jdbc.sql("UPDATE listing SET gone_checked_at = :now WHERE id = :id")
+                .param("now", now)
+                .param("id", id)
                 .update();
     }
 
@@ -125,9 +151,10 @@ public class ListingRepository {
             return List.of();
         }
         return jdbc.sql("""
-                        SELECT id, url FROM listing
+                        SELECT id, url FROM listing l
                          WHERE status = 'active' AND details_fetched_at IS NULL AND details_attempts < 3
-                           AND category IN (:categories)
+                           AND EXISTS (SELECT 1 FROM listing_category lc
+                                        WHERE lc.listing_id = l.id AND lc.category IN (:categories))
                          ORDER BY first_seen DESC, id DESC
                          LIMIT :limit
                         """)
@@ -166,6 +193,19 @@ public class ListingRepository {
     public void markRemovedById(long id) {
         jdbc.sql("UPDATE listing SET status = 'removed' WHERE id = :id")
                 .param("id", id)
+                .update();
+    }
+
+    /** Adds the category to the listing's categories; the ones it already has are kept. */
+    private void saveCategory(long listingId, String category, OffsetDateTime now) {
+        jdbc.sql("""
+                        INSERT INTO listing_category (listing_id, category, first_seen, last_seen)
+                        VALUES (:id, :category, :now, :now)
+                        ON CONFLICT (listing_id, category) DO UPDATE SET last_seen = EXCLUDED.last_seen
+                        """)
+                .param("id", listingId)
+                .param("category", category)
+                .param("now", now)
                 .update();
     }
 

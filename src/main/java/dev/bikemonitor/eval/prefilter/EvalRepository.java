@@ -30,19 +30,25 @@ public class EvalRepository {
             return List.of();
         }
         return jdbc.sql("""
-                        SELECT id, url, title, description, price, currency, city, category,
+                        SELECT id, url, title, description, price, currency, city,
+                               (SELECT string_agg(lc.category, ',') FROM listing_category lc
+                                 WHERE lc.listing_id = l.id) AS categories,
                                CAST(params AS text) AS params, CAST(details AS text) AS details
-                          FROM listing
+                          FROM listing l
                          WHERE status = 'active'
-                           AND category IN (:categories)
+                           AND EXISTS (SELECT 1 FROM listing_category lc
+                                        WHERE lc.listing_id = l.id AND lc.category IN (:categories))
                          ORDER BY id
                         """)
                 .param("categories", categories)
-                .query(this::map)
+                .query((rs, i) -> map(rs, categories))
                 .list();
     }
 
-    private ListingInput map(ResultSet rs, int rowNum) throws SQLException {
+    private ListingInput map(ResultSet rs, List<String> requested) throws SQLException {
+        // a listing can be in several categories: report the first requested one
+        List<String> own = List.of(rs.getString("categories").split(","));
+        String category = requested.stream().filter(own::contains).findFirst().orElseThrow();
         return new ListingInput(
                 rs.getLong("id"),
                 rs.getString("url"),
@@ -51,7 +57,7 @@ public class EvalRepository {
                 rs.getBigDecimal("price"),
                 rs.getString("currency"),
                 rs.getString("city"),
-                rs.getString("category"),
+                category,
                 parseList(rs.getString("params")),
                 parseMap(rs.getString("details")));
     }

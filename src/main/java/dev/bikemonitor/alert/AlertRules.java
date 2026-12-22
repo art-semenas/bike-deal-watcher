@@ -51,7 +51,7 @@ public class AlertRules {
      */
     public boolean mustWaitForDetails(AlertRepository.Candidate c) {
         boolean usesText = !props.keywords().isEmpty() || !props.excludeKeywords().isEmpty();
-        return usesText && !c.detailsFetched() && crawlProps.detailsCategories().contains(c.category());
+        return usesText && !c.detailsFetched() && c.categories().stream().anyMatch(crawlProps.detailsCategories()::contains);
     }
 
     public static OptionalInt frameCm(AlertRepository.Candidate c) {

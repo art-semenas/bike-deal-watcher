@@ -28,17 +28,18 @@ public class AlertRepository {
             String city,
             List<String> params,
             String description,
-            String category,
+            List<String> categories,
             boolean detailsFetched) {
     }
 
     private static final String NEW_SQL = """
             SELECT l.id, 'new' AS kind, l.url, l.title, l.price, CAST(NULL AS numeric) AS old_price,
-                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, l.category,
+                   l.currency, l.city, CAST(l.params AS text) AS params, l.description,
+                   (SELECT string_agg(lc.category, ',') FROM listing_category lc WHERE lc.listing_id = l.id) AS categories,
                    (l.details_fetched_at IS NOT NULL) AS details_fetched
               FROM listing l
              WHERE l.status = 'active'
-               AND l.category IN (:cats)
+               AND EXISTS (SELECT 1 FROM listing_category lc WHERE lc.listing_id = l.id AND lc.category IN (:cats))
                AND l.first_seen > :cutoff
                AND NOT EXISTS (SELECT 1 FROM notification n WHERE n.listing_id = l.id AND n.kind = 'new')
              ORDER BY l.first_seen
@@ -52,13 +53,14 @@ public class AlertRepository {
                  WHERE price IS NOT NULL
             )
             SELECT l.id, 'price_drop' AS kind, l.url, l.title, cur.price AS price, prev.price AS old_price,
-                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, l.category,
+                   l.currency, l.city, CAST(l.params AS text) AS params, l.description,
+                   (SELECT string_agg(lc.category, ',') FROM listing_category lc WHERE lc.listing_id = l.id) AS categories,
                    (l.details_fetched_at IS NOT NULL) AS details_fetched
               FROM listing l
               JOIN ranked cur  ON cur.listing_id = l.id AND cur.rn = 1
               JOIN ranked prev ON prev.listing_id = l.id AND prev.rn = 2
              WHERE l.status = 'active'
-               AND l.category IN (:cats)
+               AND EXISTS (SELECT 1 FROM listing_category lc WHERE lc.listing_id = l.id AND lc.category IN (:cats))
                AND cur.seen_at > :cutoff
                AND cur.price < prev.price * (1 - CAST(:pct AS numeric) / 100)
                AND NOT EXISTS (SELECT 1 FROM notification n
@@ -118,7 +120,7 @@ public class AlertRepository {
                 rs.getString("city"),
                 parseParams(rs.getString("params")),
                 rs.getString("description"),
-                rs.getString("category"),
+                List.of(rs.getString("categories").split(",")),
                 rs.getBoolean("details_fetched"));
     }
 

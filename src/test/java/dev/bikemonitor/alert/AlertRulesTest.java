@@ -20,7 +20,7 @@ class AlertRulesTest {
                 List.of("gravel-krosiniai-dviraciai"), maxPrice, minCm, maxCm, keywords, exclude,
                 Duration.ofHours(3), 5, 10);
         CrawlProperties cp = new CrawlProperties(2, 10, 200, 8000, List.of(),
-                List.of("gravel-krosiniai-dviraciai"), 50);
+                List.of("gravel-krosiniai-dviraciai"), 50, Duration.ofHours(24), 20, Duration.ofDays(3));
         return new AlertRules(tp, cp);
     }
 
@@ -28,7 +28,7 @@ class AlertRulesTest {
                                                        String description, boolean detailsFetched) {
         return new AlertRepository.Candidate(1, "new", "https://www.skelbiu.lt/skelbimai/x-1.html", "Scott Gravel",
                 price == null ? null : new BigDecimal(price), null, "EUR", "Kaunas", params, description,
-                "gravel-krosiniai-dviraciai", detailsFetched);
+                List.of("miesto-dviraciai", "gravel-krosiniai-dviraciai"), detailsFetched);
     }
 
     @Test
