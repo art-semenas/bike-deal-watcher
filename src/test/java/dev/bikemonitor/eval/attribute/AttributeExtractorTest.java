@@ -53,6 +53,38 @@ class AttributeExtractorTest {
         assertTrue(f.conflicting());
     }
 
+    /** The seller names only the model of the brakes. Wording from real ads. */
+    @Test
+    void brakeModelsThatAreAlwaysMechanicalOrHydraulic() {
+        assertEquals(BrakeType.MECHANICAL_DISC, text("Stabdžiai: Tektro Spyre Disc, 160 mm").brakes.value());
+        assertEquals(BrakeType.MECHANICAL_DISC, text("Fuji Jari 2.3 Gravel 58 cm / XL, Trp Spyre C").brakes.value());
+        assertEquals(BrakeType.MECHANICAL_DISC, text("Stabdžių sistema TEKTRO MD-C511").brakes.value());
+        assertEquals(BrakeType.HYDRAULIC_DISC, text("Stabdžių sistema (V) TEKTRO HD-R280").brakes.value());
+        assertEquals(BrakeType.HYDRAULIC_DISC, text("Pavarų sistema ir stabdžiai: Shimano GRX").brakes.value());
+        assertEquals(BrakeType.HYDRAULIC_DISC, text("Pavaros ir stabdžiai GRX").brakes.value());
+        assertEquals(BrakeType.HYDRAULIC_DISC, text("Shimano GRX 810 bėgių sistema, Shimano GRX stabdžiai bei rankenėlės").brakes.value());
+        assertEquals(BrakeType.HYDRAULIC_DISC, text("Shimano GRX stabdžių sistema").brakes.value());
+        assertTrue(text("Hidrauliniai stabdžiai, TRP Spyre").brakes.conflicting());
+    }
+
+    @Test
+    void grxGearsSayNothingAboutTheBrakes() {
+        for (String s : List.of("Shimano GRX 2x10, diskiniai stabdžiai", "Diskiniai stabdžiai Shimano GRX 2x10 pavaros",
+                "Diskiniai stabdžiai - Shimano GRX, 2x11", "Diskiniai stabdžiai\nShimano GRX", "Grupė: Shimano GRX Stabdžiai: diskiniai",
+                "Diskiniai stabdžiai Shimano GRX komplektacija", "Sistema GRX 1-11 diskiniai stabdžiai")) {
+            assertEquals(BrakeType.DISC_UNSPECIFIED, text(s).brakes.value(), s);
+        }
+        assertEquals(BrakeType.MECHANICAL_DISC, text("Pavaros Shimano GRX Stabdžiai mechaniniai diskiniai").brakes.value());
+    }
+
+    /** From a real ad: the last words are about the brakes of other bikes. */
+    @Test
+    void brakesInAComparisonAreNotTheBrakesOfThisBike() {
+        assertEquals(BrakeType.MECHANICAL_DISC, text("Įprasta komplektacija: mechaniniai diskiniai stabdžiai ir 35 mm padangos. "
+                + "Mažesnė stabdymo galia bei tikslumas, palyginti su hidrauliniais diskiniais stabdžiais.").brakes.value());
+        assertEquals(BrakeType.HYDRAULIC_DISC, text("Hidrauliniai stabdžiai, lyginant su mechaniniais stabdžiais, geresni").brakes.value());
+    }
+
     @Test
     void wheelSizes() {
         assertEquals(WheelSize.W700C, text("700c ratai").wheelSize.value());
@@ -90,6 +122,26 @@ class AttributeExtractorTest {
         assertEquals("M", text("frame size M").sizeLabel.value());
         assertFalse(text("rėmas stipras").sizeLabel.known());
         assertFalse(text("Kaina 55 eur").frameSizeCm.known());
+    }
+
+    /** Wording from real ads. */
+    @Test
+    void frameSizeInCmNextToTheLetter() {
+        BikeAttributes giant = text("mazai naudotas 57cm-XL remo dydis");
+        assertEquals(57, giant.frameSizeCm.value());
+        assertEquals("XL", giant.sizeLabel.value());
+        BikeAttributes gt = text("Rėmas – M (55) dydžio");
+        assertEquals(55, gt.frameSizeCm.value());
+        assertEquals("M", gt.sizeLabel.value());
+        assertEquals(57, text("Aliuminis 57cm/L dydžio rėmas").frameSizeCm.value());
+        assertEquals(61, text("Rėmo dydis XL - 61 cm").frameSizeCm.value());
+        assertEquals("L", text("L rėmo dydis").sizeLabel.value());
+
+        // two sizes, a price and tyres
+        assertFalse(text("Rėmo dydis S (47/51 cm)").frameSizeCm.known());
+        assertFalse(text("Dydis M (54cm-56cm)").frameSizeCm.known());
+        assertFalse(text("Dydis M - 50 eur").frameSizeCm.known());
+        assertFalse(text("Dydis M - 45 mm padangos").frameSizeCm.known());
     }
 
     @Test

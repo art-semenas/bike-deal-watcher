@@ -192,7 +192,18 @@ class BikeAttributesExtractorTest {
     @Test
     void mechanicalGearsAreNotMechanicalBrakes() {
         assertEquals(BrakeType.DISC_UNSPECIFIED, brakes("Diskiniai", "Cannondale Topstone Carbon 4 2023",
+                "Pavaros: Shimano GRX 400 (mechaninės), FSA švaistikliai Stabdžiai: diskiniai").value());
+        // the real ad also names the brakes, and GRX brakes are always hydraulic
+        assertEquals(BrakeType.HYDRAULIC_DISC, brakes("Diskiniai", "Cannondale Topstone Carbon 4 2023",
                 "Pavaros: Shimano GRX 400 (mechaninės), FSA švaistikliai Stabdžiai: Shimano GRX 400 diskiniai").value());
+    }
+
+    @Test
+    void brakeModelThatContradictsTheFieldIsAContradiction() {
+        assertTrue(brakes("Hidrauliniai", "Gravel", "Stabdžiai: TRP Spyre").conflicting());
+        assertTrue(brakes("Mechaniniai", "Gravel", "Stabdžiai: Shimano GRX").conflicting());
+        assertEquals(BrakeType.MECHANICAL_DISC, brakes("Diskiniai", "Gravel Corratec Allroad Travel 2 28\"",
+                "Stabdžiai: Tektro Spyre Disc, 160 mm").value());
     }
 
     @Test

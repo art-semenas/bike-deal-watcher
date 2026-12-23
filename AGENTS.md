@@ -67,7 +67,7 @@ Required for every change to rules or alerts; tests alone have missed real mista
 - runs `new PreFilter(new BuyerProfile(...)).evaluate(input)` with the current `buyer.*` values, skipping ads without a description;
 - writes the totals and the affected ads to a file. Run it with `"-Dtest=PreviewTmpTest"`.
 
-Tell the owner which bikes changed result. On 2026-12-23 there were 30 matches, 50 unclear and 292 rejected.
+Tell the owner which bikes changed result. On 2026-12-23 there were 32 matches, 43 unclear and 299 rejected.
 
 For quick questions: `docker exec bike-monitor-db-1 psql -U bikes -d bikes -c "select ..."`.
 
@@ -91,7 +91,7 @@ Under `src/main/java/dev/bikemonitor/`:
 - An ad is marked removed only when its own page says so, not because a sweep missed it.
 - Sellers choose a wrong maker from the list. If the model field or the title names another brand, the brand is unclear and no size chart is used.
 - A broken part makes an ad unclear; only "the bike does not work" rejects it.
-- Read ads literally: sellers mention other bikes, replaced parts and tyre mileage in descriptions. "Mechaninės" and "mechaninis" are about the gears, "mechaniniai" about the brakes.
+- Read ads literally: sellers mention other bikes, replaced parts and tyre mileage in descriptions. "Mechaninės" and "mechaninis" are about the gears, "mechaniniai" about the brakes. GRX is the name of gears and of brakes: it means hydraulic only when it is said of the brakes. "Rėmas" in a title usually describes a whole bike, "domina keitimas" is a seller who offers a swap.
 - Database changes: add the next `changes/NNN-name.sql` (next free: `013`) and list it in `db.changelog-master.yaml`. Never edit one that has run.
 
 ## Style

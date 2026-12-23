@@ -104,6 +104,9 @@ public final class PreFilter {
             return check("type", CheckStatus.FAIL, "TYPE_WANTED_AD", title.span(wanted.start(), wanted.end()));
         }
         KeywordRule.Hit frameset = Keywords.FRAMESET.firstPositive(title);
+        if (frameset == null && !title.plain().contains("dviratis")) {
+            frameset = Keywords.FRAME_ONLY.firstPositive(title);
+        }
         if (frameset != null) {
             return check("type", CheckStatus.FAIL, "TYPE_FRAMESET", title.span(frameset.start(), frameset.end()));
         }

@@ -23,7 +23,8 @@ Last reviewed: 2026-12-23.
 | 6 | R7 | Save every decision and score | Shows why a bike was dropped and whether a rule is wrong | M | done |
 | 7 | R8 | Run the app in Docker | Starts with the database, no terminal needed | S | done |
 | 8 | R6 | Find gravel bikes filed under other categories | A few suitable ads are never evaluated | M | done |
-| 9 | R9 | AI extraction for ads the rules cannot read | Fewer "Нужно уточнить" | L | todo, needs you |
+
+All items are done. R9 (AI extraction) was moved to "Later" on 2026-12-23. Choose the next item from there.
 
 Size: S = one small change, M = several classes with tests, L = should be split into steps first.
 
@@ -56,14 +57,6 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 ### R8. Docker
 - Done: `docker compose up -d --build` starts the database and the app, both come back after a crash or reboot, and a second copy waits. Details: `PROJECT_OVERVIEW.md`, "Running in Docker".
 
-### R9. AI extraction
-- Only for facts the rules left unknown. AI reads facts; ordinary code still decides.
-- Every fact must quote the ad, and the quote is checked. Phone numbers and emails are already removed from stored texts (`Contacts`).
-- Start with about 50 hand-checked ads to measure whether AI is better than the rules.
-- **Default:** free models only.
-- **Needs you:** approve sending ad texts to an outside service, and add the key to `.env` yourself.
-- Details: `bike-monitor-handoff.md`, section 9, "Phase 1".
-
 ## Rule choices waiting for you
 
 These do not block anything. Until you decide, the current behaviour stays.
@@ -80,6 +73,12 @@ These do not block anything. Until you decide, the current behaviour stays.
 - Photo in the Telegram message.
 - Detect the same bike posted again under a new ad.
 - MCP server and agent (learning project). Move it up if the course needs it.
+- **R9. AI extraction** for ads the rules cannot read.
+  - Why it waits: on 2026-12-23 all 54 unclear ads were read by hand. Only 13 had the answer in the text. The rules now read 8 of them, and the other 5 are ads for several bikes. In the rest the seller does not say it or the size is borderline, so AI would not help.
+  - Return to it if "Нужно уточнить" messages often ask about facts that are in the text.
+  - Only for facts the rules left unknown. AI reads facts; ordinary code still decides. Every fact must quote the ad, and the quote is checked.
+  - **Default:** free models only. **Needs you:** approve sending ad texts to an outside service, and add the key to `.env` yourself.
+  - Details: `bike-monitor-handoff.md`, section 9, "Phase 1".
 - Photo analysis, several buyer profiles.
 
 ## Not planned
@@ -100,6 +99,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | Unclear ads read by hand, rules now understand 8 more of them (brake models, sizes, frame-only and wanted ads) |
 | 2026-12-23 | Rejected ads checked by hand, four wrong rules fixed (maker, Ridley sizes, brakes, broken part) |
 | 2026-12-23 | Frame size charts moved from the code to `frame-sizes.csv` |
 | 2026-12-23 | Frame size charts for 18 more brands and for Trek letter sizes |

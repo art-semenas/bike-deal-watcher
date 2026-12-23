@@ -107,7 +107,8 @@ class BuyerRulesTest {
             "L dydžio rėmas (180-190cm). Dviratis yra; 180; 190",
             "L remo dydis, dydis L tiktu 181–192 cm.; 181; 192",
             "Dydis: M (tinka 173–185 cm); 173; 185",
-            "dydis: L (ūgiui apie 177 - 193); 177; 193"})
+            "dydis: L (ūgiui apie 177 - 193); 177; 193",
+            "RĖMO DYDIS S (52) DYDIS S REKOMENDUOJAMAS NUO 165-175cm.; 165; 175"})
     void heightRangeWithoutAHeightWord(String description, int min, int max) {
         PreFilterResult r = run(profile(180, MechanicalDiscPolicy.REJECT), "Gravel", description, "700");
         assertEquals(new HeightRange(min, max), r.attributes().riderHeight.value());
@@ -115,7 +116,8 @@ class BuyerRulesTest {
 
     @Test
     void otherNumberRangesAreNotHeights() {
-        for (String text : List.of("parduodu 170-180 eur", "stabdžių diskai 160-180", "dydis 160-180 mm")) {
+        for (String text : List.of("parduodu 170-180 eur", "stabdžių diskai 160-180", "dydis 160-180 mm",
+                "dydis L, nuo 170-180 eur", "rekomenduojamas 160-180")) {
             PreFilterResult r = run(profile(180, MechanicalDiscPolicy.REJECT), "Gravel", text, "700");
             assertFalse(r.attributes().riderHeight.known(), text);
         }
@@ -128,6 +130,15 @@ class BuyerRulesTest {
             "Perku gravel dviratį, TYPE_WANTED_AD",
             "Ridley Kanzo Fast L (Frameset), TYPE_FRAMESET",
             "Superior xr gr 9.7 2026 gravel framesetas XL, TYPE_FRAMESET",
+            "Domina XXL gravelis iki 800eur, TYPE_WANTED_AD",
+            "Fairlight Secan II gravel remas 56 cm/kiti remai, TYPE_FRAMESET",
+            "'Factor Ls gravel dviračio rėmas, 54cm', TYPE_FRAMESET",
+            "Factor Aluto rėmo komplektas, TYPE_FRAMESET",
+            // a whole bike, or a seller who offers a swap
+            "Domina keitimas: gravel Cube Nuroad, TYPE_GRAVEL_KEYWORD",
+            "Cube Nuroad gravel domina mainai, TYPE_GRAVEL_KEYWORD",
+            "Dviratis gravel rėmas 56 cm, TYPE_GRAVEL_KEYWORD",
+            "Campagnolo ekar1x13anglies pluošto rėmas, TYPE_BY_CATEGORY",
             "Rondo Ruut Cf2 (Carbon 56cm rėmas - L dydis), TYPE_BY_CATEGORY",
             "Cube Nuroad gravel, TYPE_GRAVEL_KEYWORD"})
     void wantedAdsAndFramesetsAreNotBikesForSale(String title, String code) {
@@ -169,6 +180,28 @@ class BuyerRulesTest {
             "Gravel dviratis Steven's Gavere ir priedai L"})
     void oneBikeWithExtrasIsNotSeveral(String title) {
         assertFalse(run(profile(180, MechanicalDiscPolicy.REJECT), title, null, "700").severalBikes(), title);
+    }
+
+    /** Real ads whose text held the answer. */
+    @Test
+    void factsTheSellerStatesInOtherWords() {
+        BuyerProfile p = profile(180, MechanicalDiscPolicy.REJECT);
+        PreFilterResult gt = run(p, "GT Grade Expert M – karboninė šakė, GRX, 10 kg",
+                "Praktiškai naujas. Rėmas – M (55) dydžio. Stabdžiai – hidrauliniai Shimano Tiagra", "799");
+        assertEquals(CheckStatus.PASS, check(gt, "size").status());
+        assertEquals(CheckStatus.PASS, check(gt, "brakes").status());
+
+        PreFilterResult giant = run(p, "Giant gravel", "mazai naudotas 57cm-XL remo dydis Diskiniai/hidrauliniai stabdziai", "660");
+        assertEquals(CheckStatus.FAIL, check(giant, "size").status());
+
+        PreFilterResult white = run(p, "Gravel White GX 2025 GRX 2x10 Size S",
+                "RĖMO DYDIS S (52) DYDIS S REKOMENDUOJAMAS NUO 165-175cm.", "730");
+        assertEquals("SIZE_LISTING_RANGE", check(white, "size").reasonCode());
+        assertEquals(CheckStatus.FAIL, check(white, "size").status());
+
+        PreFilterResult cube = run(p, "Cube Nuroad Race Fe gravel dviratis",
+                "L dydis (178–188 cm). Pavarų sistema ir stabdžiai: Shimano GRX. Naudotas", "620");
+        assertEquals(CheckStatus.PASS, cube.overall());
     }
 
     @Test

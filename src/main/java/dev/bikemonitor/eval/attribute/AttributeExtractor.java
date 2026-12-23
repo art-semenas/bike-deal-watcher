@@ -42,23 +42,32 @@ public final class AttributeExtractor {
     private static final Pattern TIRE_C = Pattern.compile("(?<![0-9])(?<![0-9][.,])(2[89]|[3-5]\\d|60)\\s?c(?![a-z0-9])");
 
     private static final String REM = "rem(?:as|o|u|ai|us|e)";
-    private static final Pattern SIZE_CM_A = Pattern.compile("(?<![a-z0-9])(?:(?:" + REM
-            + "\\s+)?dydis\\w*|dydzio|size|frame(?:\\s*size)?|" + REM + ")\\s*[:=-]?\\s*(4[4-9]|5\\d|6[0-3])(?:\\s*cm)?(?![0-9])(?![.,][0-9])");
-    private static final Pattern SIZE_CM_B = Pattern.compile("(?<![0-9])(?<![0-9][.,])(4[4-9]|5\\d|6[0-3])\\s*cm\\s*(?:" + REM
-            + "|frame|dydz\\w*|size)(?![a-z0-9])");
-    private static final String LABEL = "(xxs|xs|s/m|s|m/l|m|l|xl|xxl)";
+    private static final String LABELS = "xxs|xs|s/m|s|m/l|m|l|xl|xxl";
+    private static final String LABEL = "(" + LABELS + ")";
+    private static final String SIZE_WORD = "(?<![a-z0-9])(?:(?:" + REM + "\\s+)?dydis\\w*|dydzio|size|frame(?:\\s*size)?|" + REM + ")";
+    private static final Pattern SIZE_CM_A = Pattern.compile(SIZE_WORD
+            + "\\s*[:=-]?\\s*(4[4-9]|5\\d|6[0-3])(?:\\s*cm)?(?![0-9])(?![.,][0-9])");
+    /** "52 cm remas", "57cm-XL remo dydis". */
+    private static final Pattern SIZE_CM_B = Pattern.compile("(?<![0-9])(?<![0-9][.,])(4[4-9]|5\\d|6[0-3])\\s*cm\\s*(?:[(/-]\\s*(?:"
+            + LABELS + ")\\s*\\)?\\s*)?(?:" + REM + "|frame|dydz\\w*|size)(?![a-z0-9])");
+    /** The number next to the letter: "remas - M (55) dydzio", "dydis XL - 61 cm". */
+    private static final Pattern SIZE_CM_C = Pattern.compile(SIZE_WORD + "\\s*[:=-]?\\s*(?:" + LABELS
+            + ")\\s*[(/-]\\s*(4[4-9]|5\\d|6[0-3])(?:\\s*cm)?+(?![0-9])(?![.,][0-9])(?!\\s*(?:[/-]\\s*\\d|mm|eur|\u20ac))");
     private static final Pattern SIZE_LABEL_A = Pattern.compile("(?<![a-z0-9])(?:dydis|dydzio|size|frame\\s*size|" + REM
             + ")\\s*[:=-]?\\s*" + LABEL + "(?![a-z0-9])");
     private static final Pattern SIZE_LABEL_B = Pattern.compile("(?<![a-z0-9])" + LABEL
-            + "\\s*(?:size|dydzio|dydis)(?![a-z0-9])");
+            + "\\s*(?:remo\\s+)?(?:size|dydzio|dydis)(?![a-z0-9])");
     private static final Pattern HEIGHT_A = Pattern.compile(
             "(?<![0-9])(1[5-9]\\d)\\s*-\\s*(1[5-9]\\d)\\s*(?:cm)?\\s*(?:ugi\\w*|height|rider)");
     private static final Pattern HEIGHT_B = Pattern.compile(
             "(?:ugi\\w*|height)\\s*[:=-]?\\s*(?:(?:nuo|apie|mazdaug)\\s*)?~?\\s*(1[5-9]\\d)\\s*(?:-|iki|to)\\s*(1[5-9]\\d)");
-    /** "dydis M (169-179)", "tinka ~174-186 cm", "L dydis (180-190cm)": a range right after a size word, no height word. */
+    /**
+     * A range right after a size word, no height word: "dydis M (169-179)", "tinka ~174-186 cm", "L dydis (180-190cm)",
+     * "dydis S rekomenduojamas nuo 165-175cm".
+     */
     private static final Pattern HEIGHT_C = Pattern.compile(
             "(?<![a-z0-9])(?:dyd[iz]\\w*|size|" + REM + "|tinka\\w*|tiktu)[\\s:(~+-]*(?:(?:xxs|xs|s|m|l|xl|xxl)(?![a-z0-9]))?"
-                    + "[\\s:(~+-]*(?:" + REM + "|tinka|mazdaug|apie)?[\\s:(~+-]*"
+                    + "[\\s:(~+-]*(?:(?:" + REM + "|tinka|rekomenduojam\\w*|mazdaug|apie|nuo)[\\s:(~+-]*){0,3}"
                     + "(1[5-9]\\d)\\s*-\\s*(1[5-9]\\d)(?![0-9])(?!\\s*(?:mm|eur|e(?![a-z])|\u20ac))");
 
     private static final String MAT = "(karbonin\\w*|carbon\\w*|aliumin\\w*|alumin\\w*|alloy|alu(?![a-z0-9])|plien\\w*|steel|chromoly|titan\\w*)";
@@ -75,6 +84,9 @@ public final class AttributeExtractor {
 
     private static final Pattern WEIGHT = Pattern.compile(
             "(?:svoris|weight|sveria|weighs)\\s*[:=-]?\\s*(\\d{1,2}(?:[.,]\\d{1,2})?)\\s*kg");
+    /** The brakes of other bikes: "mazesne stabdymo galia, palyginti su hidrauliniais stabdziais". */
+    private static final Pattern COMPARED_WITH = Pattern.compile(
+            "(?<![a-z])(?:(?:palygint\\w*|lyginant)\\s+su|compared\\s+(?:to|with)|than)\\s+(?:[a-z]+\\s+){0,2}$");
     private static final Pattern REPLACED = Pattern.compile(
             "(?:pakeist\\w*|keist\\w*|nauj\\w*|new)\\s+(?:grandin\\w*|kasete\\w*|kaladel\\w*|padang\\w*|tross\\w*|chain|cassette|pads?|tyres?|tires?)");
 
@@ -143,7 +155,8 @@ public final class AttributeExtractor {
 
     private static KeywordRule.Hit brakeHit(NormalizedText t, KeywordRule rule) {
         for (KeywordRule.Hit h : rule.find(t)) {
-            if (!h.negated() && nearBrakeWord(t, h)) {
+            boolean ofOtherBikes = COMPARED_WITH.matcher(t.plain().substring(Math.max(0, h.start() - 40), h.start())).find();
+            if (!h.negated() && !ofOtherBikes && nearBrakeWord(t, h)) {
                 return h;
             }
         }
@@ -151,22 +164,27 @@ public final class AttributeExtractor {
     }
 
     static Fact<BrakeType> brakes(NormalizedText t, Source src) {
-        KeywordRule.Hit hyd = brakeHit(t, Keywords.HYDRAULIC);
-        KeywordRule.Hit mech = brakeHit(t, Keywords.MECHANICAL);
+        KeywordRule.Hit hydModel = Keywords.HYDRAULIC_MODEL.firstPositive(t);
+        KeywordRule.Hit mechModel = Keywords.MECHANICAL_MODEL.firstPositive(t);
+        KeywordRule.Hit hydWord = brakeHit(t, Keywords.HYDRAULIC);
+        KeywordRule.Hit mechWord = brakeHit(t, Keywords.MECHANICAL);
+        KeywordRule.Hit hyd = hydWord != null ? hydWord : hydModel;
+        KeywordRule.Hit mech = mechWord != null ? mechWord : mechModel;
         KeywordRule.Hit rim = Keywords.RIM.firstPositive(t);
         KeywordRule.Hit disc = Keywords.DISC.firstPositive(t);
+        boolean isDisc = disc != null || hydModel != null || mechModel != null;
         if (hyd != null && mech != null) {
             return new Fact<>(null, snip(t, hyd) + " | " + snip(t, mech), src, Confidence.LOW, true);
         }
         if (hyd != null) {
-            if (rim != null && disc == null) {
+            if (rim != null && !isDisc) {
                 return Fact.of(BrakeType.RIM, snip(t, rim), src, Confidence.LOW);
             }
             return Fact.of(BrakeType.HYDRAULIC_DISC, snip(t, hyd), src,
-                    disc != null ? Confidence.HIGH : Confidence.MEDIUM);
+                    isDisc ? Confidence.HIGH : Confidence.MEDIUM);
         }
         if (mech != null) {
-            return Fact.of(disc != null ? BrakeType.MECHANICAL_DISC : BrakeType.MECHANICAL, snip(t, mech), src,
+            return Fact.of(isDisc ? BrakeType.MECHANICAL_DISC : BrakeType.MECHANICAL, snip(t, mech), src,
                     Confidence.MEDIUM);
         }
         if (rim != null) {
@@ -294,7 +312,7 @@ public final class AttributeExtractor {
         int start = Integer.MAX_VALUE;
         int end = 0;
         boolean conflict = false;
-        for (Pattern p : new Pattern[]{SIZE_CM_A, SIZE_CM_B}) {
+        for (Pattern p : new Pattern[]{SIZE_CM_A, SIZE_CM_B, SIZE_CM_C}) {
             Matcher m = p.matcher(s);
             while (m.find()) {
                 int v = Integer.parseInt(m.group(1));

@@ -19,6 +19,18 @@ public final class Keywords {
             "mechanini?(?:ai|ais|us|u)(?![a-z])(?!\\s+(?:perjung|pavar|pazeid|defekt))"
                     + "|mechanin\\w*+(?=\\s+(?:diskin\\w*\\s+)?stabd(?:is|ziu))"
                     + "|mechanical\\w*+(?!\\s+(?:shift|group|gear|drivetrain|damage))");
+    private static final String GRX = "(?:shimano +)?grx(?![a-z])";
+    /**
+     * Brakes named by a model that is always hydraulic: GRX and Tektro HD. GRX must be said of the brakes
+     * ("stabdziai: Shimano GRX", "GRX stabdziai") and in the same line, because it is also the name of the gears.
+     */
+    public static final KeywordRule HYDRAULIC_MODEL = KeywordRule.negatable(
+            "(?:stabdz\\w*+(?: +sistem\\w*+)?|brakes?) *(?:: *" + GRX + "|-? *" + GRX
+                    + "(?!(?: *(?:rx)?-?\\d{3})?[, ]+(?:[12] ?x|\\d+ *beg|pavar|begi|komplekt|sistem|grup|permet|perjung)))"
+                    + "|grx(?: *(?:rx)?-?\\d{3})? +(?:stabdz\\w*+|brakes?+)(?! *[:=-])(?! +(?:disk|mechan|hidraul|kaladel|tros))"
+                    + "|hd-?[rm]\\d{3}");
+    /** Brakes named by a model that is always a mechanical disc brake: TRP and Tektro Spyre, Tektro MD-C. */
+    public static final KeywordRule MECHANICAL_MODEL = KeywordRule.negatable("spyre(?![a-z])|md-?c\\d{3}");
     public static final KeywordRule DISC = KeywordRule.negatable("diskin\\w*|disk\\w*|discs?(?![a-z0-9])");
     public static final KeywordRule RIM = KeywordRule.negatable("v[\\s-]?brake\\w*|ratlankin\\w*|rim\\s*brake\\w*");
 
@@ -59,8 +71,13 @@ public final class Keywords {
 
     // not a bike for sale (title only)
     public static final KeywordRule WANTED = KeywordRule.plain(
-            "(?:perku|perka|perkame|superku|pirkciau|pirksiu|ieskau|ieskome)(?![a-z0-9])");
-    public static final KeywordRule FRAMESET = KeywordRule.plain("frame\\s?set\\w*");
+            "(?:perku|perka|perkame|superku|pirkciau|pirksiu|ieskau|ieskome)(?![a-z0-9])"
+                    // "Domina XXL gravelis" looks for a bike, "domina keitimas" sells one and offers a swap
+                    + "|^\\s*domina(?![a-z0-9])(?!\\s+(?:keit|main))");
+    public static final KeywordRule FRAMESET = KeywordRule.plain(
+            "frame\\s?set\\w*|remo\\s+komplekt(?:as|ai)(?![a-z])");
+    /** Only the frame, unless the title also says "dviratis": "gravel remas 56 cm", "dviracio remas". */
+    public static final KeywordRule FRAME_ONLY = KeywordRule.plain("(?:gravel|dviraci[ou])\\s+rem(?:as|ai)(?![a-z])");
 
     // bike type
     public static final KeywordRule GRAVEL = KeywordRule.plain("gravel\\w*|cyclo-?cross\\w*|krosin\\w*|cx(?![a-z0-9])|cross\\s*bike");
