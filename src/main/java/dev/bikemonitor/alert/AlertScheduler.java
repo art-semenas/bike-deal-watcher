@@ -15,10 +15,12 @@ public class AlertScheduler {
 
     private final AlertService alertService;
     private final DigestService digestService;
+    private final HealthService healthService;
 
-    public AlertScheduler(AlertService alertService, DigestService digestService) {
+    public AlertScheduler(AlertService alertService, DigestService digestService, HealthService healthService) {
         this.alertService = alertService;
         this.digestService = digestService;
+        this.healthService = healthService;
     }
 
     @Scheduled(initialDelay = 30_000, fixedDelayString = "${telegram.interval:PT2M}")
@@ -32,6 +34,11 @@ public class AlertScheduler {
             digestService.run(OffsetDateTime.now(ZoneOffset.UTC));
         } catch (Exception e) {
             log.error("Daily list failed", e);
+        }
+        try {
+            healthService.run(OffsetDateTime.now(ZoneOffset.UTC));
+        } catch (Exception e) {
+            log.error("Health check failed", e);
         }
     }
 }

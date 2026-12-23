@@ -19,7 +19,7 @@ Last reviewed: 2026-12-23.
 | 2 | R2 | Compare the price with similar bikes | Tells whether 500 € is cheap for that bike | M | done |
 | 3 | R3 | Score matches from 0 to 100 | Shows which match to look at first | M | done |
 | 4 | R4 | Daily list of the best bikes still for sale | Alerts cover only bikes found in the last 24 hours; 22 bikes on sale match today | S | done |
-| 5 | R5 | Warn in Telegram when the crawler stops working | A site change or block would look like "no new bikes" | S | todo |
+| 5 | R5 | Warn in Telegram when the crawler stops working | A site change or block would look like "no new bikes" | S | done |
 | 6 | R7 | Save every decision and score | Shows why a bike was dropped and whether a rule is wrong | M | todo |
 | 7 | R8 | Run the app in Docker | Starts with the database, no terminal needed | S | todo |
 | 8 | R6 | Find gravel bikes filed under other categories | A few suitable ads are never evaluated | M | todo |
@@ -44,9 +44,7 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 - Done: one message a day with the 5 best matches still for sale. Settings: `telegram.digest.size` and `telegram.digest.time`. Details: `PROJECT_OVERVIEW.md`, "Daily list".
 
 ### R5. Crawler warning
-- Send one Telegram message when the site blocks us, when pages contain no ads, or when no crawl has succeeded for 6 hours. Send another when it works again.
-- Never retry harder or work around a block.
-- **Done when:** each case has a test and the same problem is not reported repeatedly.
+- Done: Telegram says once when the site blocks the app, a category page has no ads, or nothing was read for 6 hours, and once when it works again. Details: `PROJECT_OVERVIEW.md`, "Problem reports".
 
 ### R6. Gravel bikes in other categories
 - Read the pages of ads elsewhere only if the title or model field looks like gravel, then apply the same rules and alerts.
@@ -55,7 +53,7 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 - **Done when:** such a bike produces an alert, without reading the pages of every ad in those categories.
 
 ### R7. Saved decisions
-- New table, changeset `009-...` or the next free number: listing, result, reason, score, rules version, time.
+- New table, changeset with the next free number: listing, result, reason, score, rules version, time.
 - Add a unique key so that a crash cannot send the same alert twice.
 - **Done when:** one query shows why any bike was dropped, and a rule change shows which results changed.
 
@@ -108,6 +106,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | R5: Telegram warning when the site cannot be read |
 | 2026-12-23 | R4: daily list of the best bikes still for sale |
 | 2026-12-23 | R3: score 0–100 in alerts |
 | 2026-12-23 | R2: price comparison with similar bikes in alerts |

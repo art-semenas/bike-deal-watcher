@@ -24,14 +24,16 @@ public class DetailService {
     private final ListingRepository repository;
     private final CrawlProperties props;
     private final CrawlLock lock;
+    private final SiteProblems problems;
 
     public DetailService(SkelbiuClient client, SkelbiuDetailParser parser, ListingRepository repository,
-                         CrawlProperties props, CrawlLock lock) {
+                         CrawlProperties props, CrawlLock lock, SiteProblems problems) {
         this.client = client;
         this.parser = parser;
         this.repository = repository;
         this.props = props;
         this.lock = lock;
+        this.problems = problems;
     }
 
     /** Reads one batch of listings that have no description yet. False: blocked or stopped, make no more requests now. */
@@ -63,6 +65,7 @@ public class DetailService {
                     log.info("Listing {} is gone ({}), marked as removed", p.url(), e.getMessage());
                 } catch (BlockedException e) {
                     log.error("Blocked by the site ({}), stopping", e.getMessage());
+                    problems.open(SiteProblems.Kind.BLOCKED, SiteProblems.PAGES, e.getMessage(), OffsetDateTime.now(ZoneOffset.UTC));
                     return false;
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -80,6 +83,9 @@ public class DetailService {
                         return false;
                     }
                 }
+            }
+            if (ok + gone > 0) {
+                problems.resolve(SiteProblems.Kind.BLOCKED, SiteProblems.PAGES, OffsetDateTime.now(ZoneOffset.UTC));
             }
             log.info("Details batch done: ok={}, gone={}, failed={}", ok, gone, failed);
             return true;

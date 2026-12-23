@@ -88,7 +88,7 @@ Under `src/main/java/dev/bikemonitor/`:
 - `OtherModels` lists only models that are never gravel bikes. When in doubt, leave a model out.
 - An ad is marked removed only when its own page says so, not because a sweep missed it.
 - Read ads literally: sellers mention other bikes, replaced parts and tyre mileage in descriptions.
-- Database changes: add the next `changes/NNN-name.sql` (next free: `009`) and list it in `db.changelog-master.yaml`. Never edit one that has run.
+- Database changes: add the next `changes/NNN-name.sql` (next free: `010`) and list it in `db.changelog-master.yaml`. Never edit one that has run.
 
 ## Style
 

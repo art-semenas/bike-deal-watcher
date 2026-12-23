@@ -30,14 +30,16 @@ public class GoneCheckService {
     private final ListingRepository repository;
     private final CrawlProperties props;
     private final CrawlLock lock;
+    private final SiteProblems problems;
 
     public GoneCheckService(SkelbiuClient client, SkelbiuDetailParser parser, ListingRepository repository,
-                            CrawlProperties props, CrawlLock lock) {
+                            CrawlProperties props, CrawlLock lock, SiteProblems problems) {
         this.client = client;
         this.parser = parser;
         this.repository = repository;
         this.props = props;
         this.lock = lock;
+        this.problems = problems;
     }
 
     /** Checks one batch of listings that the last complete sweep of their category did not see. */
@@ -77,6 +79,7 @@ public class GoneCheckService {
                     continue;
                 } catch (BlockedException e) {
                     log.error("Blocked by the site ({}), stopping", e.getMessage());
+                    problems.open(SiteProblems.Kind.BLOCKED, SiteProblems.PAGES, e.getMessage(), OffsetDateTime.now(ZoneOffset.UTC));
                     return;
                 } catch (InterruptedException e) {
                     throw e;
@@ -90,6 +93,9 @@ public class GoneCheckService {
                     log.warn("{} unreadable pages in a row, stopping this batch", unclearInARow);
                     break;
                 }
+            }
+            if (online + gone > 0) {
+                problems.resolve(SiteProblems.Kind.BLOCKED, SiteProblems.PAGES, OffsetDateTime.now(ZoneOffset.UTC));
             }
             log.info("Gone check done: removed={}, still online={}, unclear={}", gone, online, unclear);
         } catch (InterruptedException e) {

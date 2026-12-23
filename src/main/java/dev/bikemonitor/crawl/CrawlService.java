@@ -34,15 +34,18 @@ public class CrawlService {
     private final CrawlRunRepository runs;
     private final CrawlProperties props;
     private final CrawlLock lock;
+    private final SiteProblems problems;
 
     public CrawlService(SkelbiuClient client, SkelbiuParser parser, ListingRepository repository,
-                        CrawlRunRepository runs, CrawlProperties props, CrawlLock lock) {
+                        CrawlRunRepository runs, CrawlProperties props, CrawlLock lock,
+                        SiteProblems problems) {
         this.client = client;
         this.parser = parser;
         this.repository = repository;
         this.runs = runs;
         this.props = props;
         this.lock = lock;
+        this.problems = problems;
     }
 
     /**
@@ -72,6 +75,7 @@ public class CrawlService {
                     crawlCategory(overdue ? Mode.FULL : mode, url);
                 } catch (BlockedException e) {
                     log.error("Blocked by the site ({}), aborting the whole run", e.getMessage());
+                    problems.open(SiteProblems.Kind.BLOCKED, SiteProblems.LISTS, e.getMessage(), OffsetDateTime.now(ZoneOffset.UTC));
                     return;
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -129,6 +133,7 @@ public class CrawlService {
                 if (page == 1) {
                     firstRawSize = listings.size();
                     if (listings.isEmpty()) {
+                        problems.open(SiteProblems.Kind.NO_LISTINGS, category, null, OffsetDateTime.now(ZoneOffset.UTC));
                         throw new IllegalStateException("No listings on the first page, the layout may have changed");
                     }
                 }
@@ -176,6 +181,8 @@ public class CrawlService {
                 }
             }
             status = "ok";
+            problems.resolve(SiteProblems.Kind.BLOCKED, SiteProblems.LISTS, OffsetDateTime.now(ZoneOffset.UTC));
+            problems.resolve(SiteProblems.Kind.NO_LISTINGS, category, OffsetDateTime.now(ZoneOffset.UTC));
         } finally {
             runs.finish(runId, new CrawlRunRepository.Result(pages, parsed, created, priceChanges, complete, status),
                     OffsetDateTime.now(ZoneOffset.UTC));

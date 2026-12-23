@@ -161,6 +161,12 @@ Runtime configuration is in [application.properties](src/main/resources/applicat
 - Bikes are chosen by `Score.rank()`, which pulls a score based on few facts towards 50. Bikes without a score come last. In the message, bikes listed for the first time (🆕) come first.
 - Sent lists are stored in `notification` with kind `digest`. They do not affect ordinary alerts. With no matching bikes nothing is sent.
 
+### Problem reports (`HealthService`, `SiteProblems`)
+
+- The crawler records trouble in the `site_problem` table: `BLOCKED` (403 or 429, separately for category lists and ad pages) and `NO_LISTINGS` (a category page without ads). `HealthService` adds `STALE` when no crawl of the alert categories has succeeded for 6 hours while the app was running. Time when the computer was off or asleep does not count.
+- Each problem is sent to Telegram once, also after a restart, and one message says when everything works again. A problem that comes and goes is reported at most every 6 hours.
+- It only reports. The crawler keeps its schedule and does not retry harder. If the app itself is not running, nothing can be sent.
+
 ### Database backup
 
 `scripts/backup-db.ps1` saves the whole database to `backups/bikes-<date>-<time>.dump`. The app may keep running. The script never deletes old backups, and git ignores the folder.

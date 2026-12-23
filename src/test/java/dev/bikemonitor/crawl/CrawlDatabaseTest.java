@@ -2,6 +2,7 @@ package dev.bikemonitor.crawl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.bikemonitor.alert.AlertRepository;
+import dev.bikemonitor.alert.HealthService;
 import dev.bikemonitor.eval.attribute.ListingInput;
 import dev.bikemonitor.eval.prefilter.EvalRepository;
 import dev.bikemonitor.listing.Listing;
@@ -12,6 +13,8 @@ import dev.bikemonitor.skelbiu.PageGoneException;
 import dev.bikemonitor.skelbiu.SkelbiuClient;
 import dev.bikemonitor.skelbiu.SkelbiuDetailParser;
 import dev.bikemonitor.skelbiu.SkelbiuParser;
+import dev.bikemonitor.telegram.TelegramClient;
+import dev.bikemonitor.telegram.TelegramProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +30,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -36,6 +40,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -81,11 +88,11 @@ class CrawlDatabaseTest {
     }
 
     private void crawl(CrawlService.Mode mode, String... categories) {
-        new CrawlService(site, new SkelbiuParser(), listings, runs, props(categories), new CrawlLock()).run(mode);
+        new CrawlService(site, new SkelbiuParser(), listings, runs, props(categories), new CrawlLock(), new SiteProblems(jdbc)).run(mode);
     }
 
     private void checkGone(String... categories) {
-        new GoneCheckService(site, new SkelbiuDetailParser(), listings, props(categories), new CrawlLock()).checkMissing();
+        new GoneCheckService(site, new SkelbiuDetailParser(), listings, props(categories), new CrawlLock(), new SiteProblems(jdbc)).checkMissing();
     }
 
     private static String url(long id) {
@@ -214,6 +221,126 @@ class CrawlDatabaseTest {
                 .anyMatch(c -> c.title().equals("Bike 1")), "the daily list does not replace the alert");
     }
 
+    // --- problem reports
+
+    private final TelegramClient telegram = mock(TelegramClient.class);
+    private final List<String> messages = new ArrayList<>();
+
+    private HealthService health() throws Exception {
+        when(telegram.isConfigured()).thenReturn(true);
+        doAnswer(i -> messages.add(i.getArgument(0))).when(telegram).sendMessage(any());
+        return new HealthService(new SiteProblems(jdbc), telegram, new TelegramProperties(true, "t", "c", List.of(GRAVEL),
+                null, null, null, List.of(), List.of(), Duration.ofHours(24), 5, 10));
+    }
+
+    private OffsetDateTime soon() {
+        return OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(1);
+    }
+
+    @Test
+    void blockIsReportedOnceAndSoIsTheRecovery() throws Exception {
+        HealthService health = health();
+        when(site.fetchPage(any(), anyInt())).thenThrow(new BlockedException(403, "https://x"));
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL, CITY);
+        verify(site, times(1)).fetchPage(any(), anyInt());
+        health.run(soon());
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        health.run(soon());
+        health().run(soon()); // the app was restarted
+        assertEquals(1, messages.size());
+        assertTrue(messages.get(0).startsWith("⚠️ Skelbiu.lt не пускает приложение (HTTP 403)\n"), messages.get(0));
+
+        doReturn(page(1)).when(site).fetchPage(any(), anyInt());
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        health.run(soon());
+        health.run(soon());
+        assertEquals(2, messages.size());
+        assertTrue(messages.get(1).startsWith("✅ Сбор объявлений снова работает"), messages.get(1));
+
+        // comes and goes: silent for a while, reported when it is still there later
+        doThrow(new BlockedException(429, "https://x")).when(site).fetchPage(any(), anyInt());
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        health.run(soon());
+        assertEquals(2, messages.size());
+        health.run(soon().plusHours(7));
+        assertEquals(3, messages.size());
+        assertTrue(messages.get(2).contains("HTTP 429"), messages.get(2));
+    }
+
+    @Test
+    void pageWithoutListingsIsReportedPerCategory() throws Exception {
+        HealthService health = health();
+        when(site.fetchPage(contains(GRAVEL), anyInt())).thenReturn("<html>new layout</html>");
+        when(site.fetchPage(contains(CITY), anyInt())).thenReturn(page(1));
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL, CITY);
+        health.run(soon());
+        assertEquals(1, messages.size());
+        assertTrue(messages.get(0).contains("«" + GRAVEL + "» не найдено"), messages.get(0));
+
+        when(site.fetchPage(contains(GRAVEL), anyInt())).thenReturn(page(2));
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        health.run(soon());
+        assertEquals(2, messages.size());
+    }
+
+    @Test
+    void blockedListingPagesAreNotClearedByAWorkingList() throws Exception {
+        HealthService health = health();
+        when(site.fetchPage(any(), anyInt())).thenReturn(page(1));
+        when(site.fetchListing(any())).thenThrow(new BlockedException(403, "x"));
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        DetailService details = new DetailService(site, new SkelbiuDetailParser(), listings, props(GRAVEL), new CrawlLock(),
+                new SiteProblems(jdbc));
+        assertFalse(details.fetchPending());
+        health.run(soon());
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        health.run(soon());
+        assertEquals(1, messages.size());
+        assertTrue(messages.get(0).contains("страницы не открываются"), messages.get(0));
+
+        doReturn(LISTING_PAGE).when(site).fetchListing(any());
+        assertTrue(details.fetchPending());
+        health.run(soon());
+        assertEquals(2, messages.size());
+    }
+
+    @Test
+    void noSuccessfulCrawlForHoursIsReported() throws Exception {
+        HealthService health = health();
+        when(site.fetchPage(any(), anyInt())).thenReturn(page(1));
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        jdbc.sql("UPDATE crawl_run SET started_at = started_at - interval '3 days', finished_at = finished_at - interval '3 days'").update();
+
+        OffsetDateTime start = now;
+        for (int minute = 0; minute < 360; minute += 10) {
+            health.run(start.plusMinutes(minute)); // the computer was off for days: not a problem yet
+        }
+        assertEquals(0, messages.size());
+        health.run(start.plusHours(9)); // it was asleep
+        assertEquals(0, messages.size());
+        for (int minute = 0; minute <= 380; minute += 10) {
+            health.run(start.plusHours(9).plusMinutes(minute));
+        }
+        assertEquals(1, messages.size());
+        assertTrue(messages.get(0).contains("не обновляются уже больше 6 часов"), messages.get(0));
+
+        jdbc.sql("UPDATE crawl_run SET finished_at = :t").param("t", start.plusHours(16)).update();
+        health.run(start.plusHours(16).plusMinutes(1));
+        assertEquals(2, messages.size());
+    }
+
+    @Test
+    void failedReportIsSentAgain() throws Exception {
+        HealthService health = health();
+        when(site.fetchPage(any(), anyInt())).thenThrow(new BlockedException(403, "x"));
+        crawl(CrawlService.Mode.INCREMENTAL, GRAVEL);
+        doThrow(new java.io.IOException("down")).when(telegram).sendMessage(any());
+        health.run(soon());
+        doAnswer(i -> messages.add(i.getArgument(0))).when(telegram).sendMessage(any());
+        health.run(soon());
+        assertEquals(1, messages.size());
+    }
+
     // --- catch-up sweep
 
     @Test
@@ -285,7 +412,7 @@ class CrawlDatabaseTest {
         assertEquals("removed", status(2));
 
         save(3, "700", GRAVEL, now); // in the list a moment ago, sold before its details were read
-        new DetailService(site, new SkelbiuDetailParser(), listings, props(GRAVEL), new CrawlLock()).fetchPending();
+        new DetailService(site, new SkelbiuDetailParser(), listings, props(GRAVEL), new CrawlLock(), new SiteProblems(jdbc)).fetchPending();
         assertEquals(List.of("active", "removed"), List.of(status(1), status(3)));
     }
 
