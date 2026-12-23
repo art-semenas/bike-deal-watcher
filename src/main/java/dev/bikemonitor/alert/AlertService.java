@@ -61,6 +61,9 @@ public class AlertService {
 
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         OffsetDateTime cutoff = now.minus(props.maxAge());
+        if (!reportInterrupted()) {
+            return;
+        }
 
         List<AlertRepository.Candidate> candidates = new ArrayList<>();
         candidates.addAll(repository.priceDrops(props.categories(), cutoff, props.priceDropMinPercent()));
@@ -98,20 +101,26 @@ public class AlertService {
             ListingInput input = rules.toInput(c);
             PriceComparison price = market.compare(input, decision.result()).orElse(null);
             Score score = scorer.score(input, decision.result(), price, now.getYear()).orElse(null);
+            String message = AlertMessage.format(c, decision, price, score, buyer.riderHeightCm(), now);
+            // written down first, so that a crash after sending cannot send it again
+            if (!repository.claim(c, now)) {
+                continue;
+            }
+            AlertRepository.Candidate asNew = unannounced.remove(c.id());
+            if (asNew != null && asNew != c) {
+                repository.claim(asNew, now);
+            }
             try {
-                telegram.sendMessage(AlertMessage.format(c, decision, price, score, buyer.riderHeightCm(), now));
+                telegram.sendMessage(message);
             } catch (IOException e) {
+                repository.release(c.id());
                 log.warn("Telegram send failed, will retry next run: {}", e.getMessage());
                 return;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
             }
-            repository.recordSent(c, now);
-            AlertRepository.Candidate asNew = unannounced.remove(c.id());
-            if (asNew != null && asNew != c) {
-                repository.recordSent(asNew, now);
-            }
+            repository.delivered(c.id());
             sent++;
         }
         if (sent < props.maxPerRun()) {
@@ -120,5 +129,25 @@ public class AlertService {
         if (sent > 0) {
             log.info("Sent {} Telegram alert(s)", sent);
         }
+    }
+
+    /**
+     * The app stopped while it was sending. The full alert is not repeated, but a bike must not get lost either, so a
+     * short note is sent. False: Telegram does not work now.
+     */
+    private boolean reportInterrupted() {
+        for (AlertRepository.Interrupted i : repository.interrupted()) {
+            try {
+                telegram.sendMessage(AlertMessage.interrupted(i));
+            } catch (IOException e) {
+                log.warn("Telegram send failed, will retry next run: {}", e.getMessage());
+                return false;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            repository.delivered(i.listingId());
+        }
+        return true;
     }
 }

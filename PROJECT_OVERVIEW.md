@@ -65,7 +65,7 @@ Spring scheduling is enabled by `BikeMonitorApplication`. Liquibase applies the 
 |---|---|
 | `AlertScheduler` | Runs `AlertService.run()` on the configured fixed-delay schedule. `alerts()` catches and logs failures so scheduling continues. |
 | `AlertService` | Alert orchestration. `run()` loads recent new-listing and price-drop candidates, sends the ones the rules accept, records them, and logs each dropped one once with its reason. A bike that is both new and cheaper gets one message. |
-| `AlertRepository` | Reads alert candidates and records sent notifications. `newListings(categories, cutoff)` selects recent active, not-yet-notified rows. `priceDrops(categories, cutoff, percent)` compares the latest two non-null prices and selects qualifying drops. `recordSent(candidate, now)` inserts a notification. Private `map` maps SQL rows; `parseParams` decodes JSON parameters and falls back to an empty list on malformed JSON. Nested `Candidate` is the alert projection. |
+| `AlertRepository` | Reads alert candidates and records sent notifications. `newListings(categories, cutoff)` selects recent active, not-yet-notified rows. `priceDrops(categories, cutoff, percent)` compares the latest two non-null prices and selects qualifying drops. `claim`, `delivered` and `release` record an alert around sending it; `recordSent(candidate, now)` records the daily list. Private `map` maps SQL rows; `parseParams` decodes JSON parameters and falls back to an empty list on malformed JSON. Nested `Candidate` is the alert projection. |
 | `AlertRules` | `decide(candidate)` returns SEND, REVIEW, DROP (with a reason) or WAIT. It waits for the description, runs `PreFilter` with the buyer profile, then applies the optional `telegram.*` filters. |
 | `AlertMessage` | Package-private Telegram HTML formatter. `format(candidate, decision, riderHeightCm)` renders the verdict, link, price/drop, city, size, mentioned damage, and for unclear listings what is missing plus a question for the seller. |
 | `ReviewNotes` | Turns unclear checks into notes for the buyer (Russian) and questions for the seller (Lithuanian). |
@@ -136,6 +136,7 @@ Liquibase change sets (`src/main/resources/db/changelog/changes`) create and ext
 - `price_history`: observed prices for each listing.
 - `crawl_run`: category/mode run metrics and status.
 - `notification`: sent alert events.
+- `decision`, `rules_version`, view `decision_history`: what the rules said about each bike and why.
 
 Runtime configuration is in [application.properties](src/main/resources/application.properties). Secrets are intended to come from a local `.env` or environment variables. Category URLs, crawl timing, detail scope, Telegram options, and the buyer profile are currently configured there.
 
@@ -166,6 +167,22 @@ Runtime configuration is in [application.properties](src/main/resources/applicat
 - The crawler records trouble in the `site_problem` table: `BLOCKED` (403 or 429, separately for category lists and ad pages) and `NO_LISTINGS` (a category page without ads). `HealthService` adds `STALE` when no crawl of the alert categories has succeeded for 6 hours while the app was running. Time when the computer was off or asleep does not count.
 - Each problem is sent to Telegram once, also after a restart, and one message says when everything works again. A problem that comes and goes is reported at most every 6 hours.
 - It only reports. The crawler keeps its schedule and does not retry harder. If the app itself is not running, nothing can be sent.
+
+### Saved decisions (`DecisionService`, `RulesVersion`)
+
+- Every 30 minutes all bikes on sale in the alert categories are checked again. The result (`SEND`, `REVIEW`, `DROP`), its reasons, the price and the score are saved in `decision`. A row is added only when something changed; a score change under 5 points is ignored. Bikes whose page was not read yet are skipped.
+- Rejected bikes get a score too: a high score next to a questionable reason is a hint that a rule may be wrong.
+- `rules_version` holds the settings and a hash of the compiled rule classes, so a new version appears by itself. A rebuild with another compiler can also create one; that is harmless. In the view `decision_history`, `by_rules` marks an answer that changed at the first check with a new version. The price or ad text may have changed at the same time, so compare `old_price` too.
+- It only records. Alerts and the daily list decide on their own, with the same rules.
+
+Why bikes were dropped, then what the rule or settings changes did:
+
+```
+docker exec bike-monitor-db-1 psql -U bikes -d bikes -c "select title, price, score, reason from decision_history where latest and status = 'active' and outcome = 'DROP' order by score desc nulls last"
+docker exec bike-monitor-db-1 psql -U bikes -d bikes -c "select decided_at, title, old_outcome, outcome, old_reason, reason from decision_history where by_rules and outcome <> old_outcome order by id desc"
+```
+
+An alert is written to `notification` before it is sent and marked `delivered` afterwards; unique indexes allow one `new` alert per bike and one `price_drop` per price. After a crash in between, the alert is not repeated: a short note with the link says that it may have arrived already. The daily list is not protected this way.
 
 ### Database backup
 
@@ -202,19 +219,19 @@ docker compose exec db pg_restore -U bikes -d bikes --exit-on-error /tmp/restore
 |---|---|---|
 | High | `crawl/CrawlService.crawlCategory`, `skelbiu/SkelbiuParser.parse` | A site markup change can make the parser return zero cards. In a full crawl, zero cards currently looks like reaching the end; removal has a 30% guard, but a small category or a partial selector failure can still mark records removed. Add a page-level sanity signal (e.g. distinguish a valid empty result from missing/changed page structure), and permit removal only after explicit pagination/end evidence plus minimum coverage. |
 | High | `alert/AlertService.run`, `alert/AlertRepository` | Both candidate queries load all matching rows before `maxPerRun` is enforced in memory. A backlog can consume memory and cause repeated full scans. Push a bounded, deterministic candidate limit into SQL and/or page candidates, while keeping the send cap. Consider prioritizing events explicitly because new listings are appended before drops. |
-| Done | `eval.*` integration | The pre-filter decides which alerts are sent (`AlertRules.decide`). Results are not persisted; dropped alerts are only logged. |
+| Done | `eval.*` integration | The pre-filter decides which alerts are sent (`AlertRules.decide`). Results are saved in `decision`. |
 | Medium | `listing/ListingRepository.upsert` | The select-then-insert sequence relies on a process-local lock. Multiple app instances can race and hit the unique `external_id` constraint. If multi-instance operation is expected, use PostgreSQL `INSERT ... ON CONFLICT` with atomic price-change handling or a transaction/locking strategy. |
 | Medium | `crawl/CrawlLock` | Extending `ReentrantLock` exposes its full lock API as a Spring bean and only coordinates one JVM. Prefer composition behind a small `tryAcquire`/release interface; use a database/advisory lock if deployments can overlap. |
 | Medium | `eval/attribute/BikeAttributes` | Public mutable fields and mutable lists make it possible for downstream code to alter extracted facts, contradicting the read-only contract. Use an immutable record/value object with a builder or a package-private mutable accumulator converted at the extraction boundary. |
 | Medium | `eval/attribute/AttributeExtractor` | This class is very large and mixes regex catalogs, text extraction, structured-field mapping, and attribute-specific interpretation. Split by attribute families (e.g. `SizeExtractor`, `ComponentExtractor`, `ConditionExtractor`) and move dictionaries/patterns into focused classes. Keep `BikeAttributesExtractor` as the coordinator. |
-| Medium | `alert/AlertRepository` and change set `005-notification` | There is no unique constraint enforcing notification deduplication. The normal single scheduler path is sequential, but multiple instances or a crash after Telegram accepts a message and before `recordSent` can duplicate alerts. Add an idempotency key/unique index and define delivery as at-least-once or use an outbox if stronger delivery guarantees are needed. |
+| Done | `alert/AlertRepository` and change set `010-notification-once` | Alerts are claimed before sending and protected by unique indexes. |
 | Low | `CrawlProperties`, `TelegramProperties`, `BuyerProperties` | Configuration records have limited validation. Invalid negative intervals/batch sizes, reversed frame bounds, or malformed URLs fail late or behave oddly. Add Jakarta validation constraints and validate cross-field rules at startup. |
 | Low | `SkelbiuClient`, `TelegramClient` | Clients build their own fixed `HttpClient`s, making timeouts and transport behavior less configurable/testable. Consider injected client configuration if retry policy, proxy support, or integration testing becomes necessary. Avoid automatic retries for source-site blocking responses. |
 
 ### Suggested order
 
 1. Guard full-sweep deletion against parser/layout failures and add explicit crawl health/coverage metrics.
-2. Bound and prioritize alert candidate queries; enforce notification idempotency in the database.
+2. Bound and prioritize alert candidate queries; (notification idempotency is done).
 3. Validate runtime configuration and define whether the app will ever run multiple instances.
 4. If evaluation becomes production behavior, first define its lifecycle and persistence contract, then make extracted results immutable and split `AttributeExtractor` by responsibility.
 

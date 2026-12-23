@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -30,8 +31,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -63,6 +68,7 @@ class AlertServiceTest {
                 tp, buyer, new MarketPrices(market, preFilter, buyer),
                 new Scorer(new ScoreProperties(25, 20, 20, 15, 10, 5)));
         when(telegram.isConfigured()).thenReturn(true);
+        when(repository.claim(any(), any())).thenReturn(true);
     }
 
     private static AlertRepository.Candidate bike(long id, String kind, String description, boolean ready) {
@@ -94,11 +100,11 @@ class AlertServiceTest {
         assertTrue(review.contains("<code>Sveiki! ") && review.contains("Kokie stabdžiai"), review);
         assertTrue(review.contains("Ar dviratis tiktų 180 cm ūgio žmogui?"), review);
 
-        verify(repository).recordSent(eq(match), any());
-        verify(repository).recordSent(eq(unclear), any());
-        verify(repository, never()).recordSent(eq(mechanical), any());
-        verify(repository, never()).recordSent(eq(waiting), any());
-        verify(repository, never()).recordSent(eq(badDrop), any());
+        verify(repository).claim(eq(match), any());
+        verify(repository).claim(eq(unclear), any());
+        verify(repository, never()).claim(eq(mechanical), any());
+        verify(repository, never()).claim(eq(waiting), any());
+        verify(repository, never()).claim(eq(badDrop), any());
 
         service.run(); // the same drops are not logged again
         assertEquals(3, output.getAll().split("No alert \\(", -1).length);
@@ -173,8 +179,8 @@ class AlertServiceTest {
         service.run();
 
         verify(telegram, times(1)).sendMessage(any());
-        verify(repository).recordSent(eq(drop), any());
-        verify(repository).recordSent(eq(fresh), any());
+        verify(repository).claim(eq(drop), any());
+        verify(repository).claim(eq(fresh), any());
     }
 
     private static ListingInput sold(long id, String title, String price) {
@@ -210,6 +216,34 @@ class AlertServiceTest {
         when(repository.newListings(any(), any())).thenReturn(List.of(bike(1, "new", GOOD, true)));
         doThrow(new IOException("down")).when(telegram).sendMessage(any());
         service.run();
-        verify(repository, never()).recordSent(any(), any());
+        verify(repository).release(1);
+        verify(repository, never()).delivered(anyLong());
+    }
+
+    @Test
+    void alertIsWrittenDownBeforeSending() throws Exception {
+        var first = bike(1, "new", GOOD, true);
+        when(repository.newListings(any(), any())).thenReturn(List.of(first, bike(2, "new", GOOD, true)));
+        when(repository.claim(eq(first), any())).thenReturn(false); // sent already
+
+        service.run();
+
+        InOrder order = inOrder(repository, telegram);
+        order.verify(repository).claim(argThat(c -> c.id() == 2), any());
+        order.verify(telegram).sendMessage(contains("Bike &lt;2&gt;"));
+        order.verify(repository).delivered(2);
+        verify(telegram, times(1)).sendMessage(any());
+    }
+
+    @Test
+    void crashWhileSendingGivesAShortNote() throws Exception {
+        when(repository.interrupted()).thenReturn(List.of(
+                new AlertRepository.Interrupted(1, "Cube <Nuroad>", "https://x/1", new BigDecimal("700.00"))));
+
+        service.run();
+
+        verify(telegram).sendMessage("ℹ️ Приложение остановилось, пока отправляло сообщение об этом велосипеде. "
+                + "Возможно, вы его уже получили.\n\n<b>Cube &lt;Nuroad&gt;</b>\n700 €\nhttps://x/1");
+        verify(repository).delivered(1);
     }
 }

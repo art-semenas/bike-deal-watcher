@@ -20,7 +20,7 @@ import java.util.Set;
 public class AlertRepository {
 
     /**
-     * kind is "new", "price_drop" or "digest" (the daily list); oldPrice is set only for price drops.
+     * kind is "new", "price_drop", "digest" (the daily list) or "active" (not for sending); oldPrice is set only for price drops.
      * detailsReady: the listing page was read, or reading it failed for good, so there is nothing to wait for.
      */
     public record Candidate(
@@ -72,6 +72,18 @@ public class AlertRepository {
                             WHERE lc.listing_id = l.id AND lc.category IN (:cats)
                               AND (l.last_seen >= s.started OR l.gone_checked_at > :checked))
              ORDER BY l.first_seen DESC, l.id DESC
+            """;
+
+    private static final String ACTIVE_SQL = """
+            SELECT l.id, 'active' AS kind, l.url, l.title, l.price, CAST(NULL AS numeric) AS old_price,
+                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, CAST(l.details AS text) AS details, l.first_seen,
+                   (SELECT max(ph.price) FROM price_history ph WHERE ph.listing_id = l.id) AS highest_price,
+                   (SELECT string_agg(lc.category, ',') FROM listing_category lc WHERE lc.listing_id = l.id) AS categories,
+                   (l.details_fetched_at IS NOT NULL OR l.details_attempts >= 3) AS details_ready
+              FROM listing l
+             WHERE l.status = 'active'
+               AND EXISTS (SELECT 1 FROM listing_category lc WHERE lc.listing_id = l.id AND lc.category IN (:cats))
+             ORDER BY l.id
             """;
 
     private static final String DROP_SQL = """
@@ -140,6 +152,13 @@ public class AlertRepository {
                 .list();
     }
 
+    public List<Candidate> active(List<String> categories) {
+        if (categories.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(ACTIVE_SQL).param("cats", categories).query(this::map).list();
+    }
+
     /** True when every category had a complete full sweep since then. */
     public boolean sweptSince(List<String> categories, OffsetDateTime since) {
         return !categories.isEmpty() && jdbc.sql("""
@@ -164,6 +183,45 @@ public class AlertRepository {
     public Set<Long> listedInDigest() {
         return new HashSet<>(jdbc.sql("SELECT DISTINCT listing_id FROM notification WHERE kind = 'digest'")
                 .query(Long.class).list());
+    }
+
+    /** Writes the alert down before it is sent. False: it was already sent or is being sent. */
+    public boolean claim(Candidate c, OffsetDateTime now) {
+        return jdbc.sql("""
+                        INSERT INTO notification (listing_id, kind, price, sent_at, delivered)
+                        VALUES (:id, :kind, :price, :now, FALSE) ON CONFLICT DO NOTHING
+                        """)
+                .param("id", c.id())
+                .param("kind", c.kind())
+                .param("price", c.price(), Types.NUMERIC)
+                .param("now", now)
+                .update() == 1;
+    }
+
+    public void delivered(long listingId) {
+        jdbc.sql("UPDATE notification SET delivered = TRUE WHERE listing_id = :id AND NOT delivered")
+                .param("id", listingId).update();
+    }
+
+    /** Telegram did not take the message: the next run may send it again. */
+    public void release(long listingId) {
+        jdbc.sql("DELETE FROM notification WHERE listing_id = :id AND NOT delivered").param("id", listingId).update();
+    }
+
+    /** price may be null. */
+    public record Interrupted(long listingId, String title, String url, BigDecimal price) {
+    }
+
+    /** Alerts the app was sending when it stopped. Nobody knows whether Telegram got them. */
+    public List<Interrupted> interrupted() {
+        return jdbc.sql("""
+                        SELECT l.id, l.title, l.url, l.price FROM listing l
+                         WHERE EXISTS (SELECT 1 FROM notification n WHERE n.listing_id = l.id AND NOT n.delivered)
+                         ORDER BY l.id
+                        """)
+                .query((rs, i) -> new Interrupted(rs.getLong("id"), rs.getString("title"), rs.getString("url"),
+                        rs.getBigDecimal("price")))
+                .list();
     }
 
     public void recordSent(Candidate c, OffsetDateTime now) {

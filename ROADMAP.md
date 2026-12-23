@@ -20,7 +20,7 @@ Last reviewed: 2026-12-23.
 | 3 | R3 | Score matches from 0 to 100 | Shows which match to look at first | M | done |
 | 4 | R4 | Daily list of the best bikes still for sale | Alerts cover only bikes found in the last 24 hours; 22 bikes on sale match today | S | done |
 | 5 | R5 | Warn in Telegram when the crawler stops working | A site change or block would look like "no new bikes" | S | done |
-| 6 | R7 | Save every decision and score | Shows why a bike was dropped and whether a rule is wrong | M | todo |
+| 6 | R7 | Save every decision and score | Shows why a bike was dropped and whether a rule is wrong | M | done |
 | 7 | R8 | Run the app in Docker | Starts with the database, no terminal needed | S | todo |
 | 8 | R6 | Find gravel bikes filed under other categories | A few suitable ads are never evaluated | M | todo |
 | 9 | R9 | AI extraction for ads the rules cannot read | Fewer "Нужно уточнить" | L | todo, needs you |
@@ -53,9 +53,7 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 - **Done when:** such a bike produces an alert, without reading the pages of every ad in those categories.
 
 ### R7. Saved decisions
-- New table, changeset with the next free number: listing, result, reason, score, rules version, time.
-- Add a unique key so that a crash cannot send the same alert twice.
-- **Done when:** one query shows why any bike was dropped, and a rule change shows which results changed.
+- Done: the result, reasons, price, score and rules version of every bike are saved when they change, and a crash cannot send the same alert twice. Queries: `PROJECT_OVERVIEW.md`, "Saved decisions".
 
 ### R8. Docker
 - Add the app to `docker-compose.yml` next to the database. Secrets stay in `.env`.
@@ -106,6 +104,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | R7: saved decisions, no repeated alerts after a crash |
 | 2026-12-23 | R5: Telegram warning when the site cannot be read |
 | 2026-12-23 | R4: daily list of the best bikes still for sale |
 | 2026-12-23 | R3: score 0–100 in alerts |

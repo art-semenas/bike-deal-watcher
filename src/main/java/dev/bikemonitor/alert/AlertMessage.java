@@ -100,6 +100,12 @@ final class AlertMessage {
         return value.stripTrailingZeros().toPlainString() + symbol;
     }
 
+    static String interrupted(AlertRepository.Interrupted i) {
+        return "ℹ️ Приложение остановилось, пока отправляло сообщение об этом велосипеде. Возможно, вы его уже получили.\n\n<b>"
+                + escape(i.title()) + "</b>\n"
+                + (i.price() == null ? "" : i.price().stripTrailingZeros().toPlainString() + " €\n") + escape(i.url());
+    }
+
     static String escape(String s) {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }

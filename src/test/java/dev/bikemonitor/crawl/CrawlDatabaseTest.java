@@ -2,9 +2,19 @@ package dev.bikemonitor.crawl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.bikemonitor.alert.AlertRepository;
+import dev.bikemonitor.alert.AlertRules;
+import dev.bikemonitor.alert.DecisionRepository;
+import dev.bikemonitor.alert.DecisionService;
 import dev.bikemonitor.alert.HealthService;
+import dev.bikemonitor.alert.RulesVersion;
 import dev.bikemonitor.eval.attribute.ListingInput;
+import dev.bikemonitor.eval.prefilter.BuyerProperties;
 import dev.bikemonitor.eval.prefilter.EvalRepository;
+import dev.bikemonitor.eval.prefilter.MechanicalDiscPolicy;
+import dev.bikemonitor.eval.prefilter.PreFilter;
+import dev.bikemonitor.eval.price.MarketPrices;
+import dev.bikemonitor.eval.score.ScoreProperties;
+import dev.bikemonitor.eval.score.Scorer;
 import dev.bikemonitor.listing.Listing;
 import dev.bikemonitor.listing.ListingDetails;
 import dev.bikemonitor.listing.ListingRepository;
@@ -219,6 +229,77 @@ class CrawlDatabaseTest {
         assertEquals(java.util.Set.of(bikes.get(0).id()), alerts.listedInDigest());
         assertTrue(alerts.newListings(List.of(GRAVEL), now.minusHours(1)).stream()
                 .anyMatch(c -> c.title().equals("Bike 1")), "the daily list does not replace the alert");
+    }
+
+    // --- saved decisions
+
+    private DecisionService decisions(String maxPrice) throws Exception {
+        TelegramProperties tp = new TelegramProperties(true, "secret-token", "c", List.of(GRAVEL), null, null, null,
+                List.of(), List.of(), Duration.ofHours(24), 5, 10);
+        BuyerProperties buyer = new BuyerProperties(180, 3, new BigDecimal("300"), new BigDecimal("600"),
+                new BigDecimal(maxPrice), MechanicalDiscPolicy.REJECT, List.of(GRAVEL));
+        ScoreProperties score = new ScoreProperties(25, 20, 20, 15, 10, 5);
+        PreFilter preFilter = new PreFilter(buyer.toProfile());
+        return new DecisionService(new AlertRepository(jdbc, mapper), new DecisionRepository(jdbc),
+                new AlertRules(tp, props(GRAVEL), preFilter), new RulesVersion(buyer, score, tp), tp,
+                new MarketPrices(new EvalRepository(jdbc, mapper), preFilter, buyer), new Scorer(score));
+    }
+
+    private List<String> history(String where) {
+        return jdbc.sql("SELECT concat_ws(' ', title, old_outcome, outcome, reason) FROM decision_history WHERE "
+                + where + " ORDER BY id").query(String.class).list();
+    }
+
+    @Test
+    void decisionsAreSavedWhenTheyChange() throws Exception {
+        save(1, "700", GRAVEL, now);
+        save(2, "900", GRAVEL, now);
+        save(3, "700", GRAVEL, now); // its page was not read yet
+        save(4, "700", CITY, now);
+        jdbc.sql("""
+                UPDATE listing SET details_fetched_at = now(), params = '["Naudotas"]', description =
+                  'Hidrauliniai diskiniai stabdžiai, 700c ratai, tinka 175-185 cm ūgiui, puikios būklės' WHERE external_id IN (1, 2, 4)
+                """).update();
+
+        DecisionService service = decisions("800");
+        service.run(now);
+        assertEquals(List.of("Bike 1 SEND", "Bike 2 DROP PRICE_ABOVE_MAX (900)"), history("latest"));
+
+        service.run(now.plusMinutes(5)); // too early
+        decisions("800").run(now.plusMinutes(6)); // restart, nothing changed
+        assertEquals(2, history("true").size());
+        assertEquals(1, jdbc.sql("SELECT count(*) FROM rules_version").query(Integer.class).single());
+        assertFalse(jdbc.sql("SELECT settings FROM rules_version").query(String.class).single().contains("secret"));
+
+        DecisionService richer = decisions("1000");
+        richer.run(now.plusHours(1));
+        assertEquals(List.of("Bike 2 DROP SEND"), history("by_rules"));
+        assertEquals(1, jdbc.sql("SELECT max(id) - min(id) FROM rules_version").query(Integer.class).single());
+
+        save(1, "1100", GRAVEL, now.plusHours(2)); // the bike changed, not the rules
+        richer.run(now.plusHours(2));
+        assertEquals(List.of("Bike 2 DROP SEND"), history("by_rules"));
+        assertEquals(List.of("Bike 1 SEND DROP PRICE_ABOVE_MAX (1100)", "Bike 2 DROP SEND"),
+                history("latest").stream().sorted().toList());
+    }
+
+    @Test
+    void alertCanBeClaimedOnlyOnce() {
+        save(1, "700", GRAVEL, now);
+        AlertRepository alerts = new AlertRepository(jdbc, mapper);
+        AlertRepository.Candidate bike = alerts.newListings(List.of(GRAVEL), now.minusHours(1)).get(0);
+        assertTrue(alerts.claim(bike, now));
+        assertFalse(alerts.claim(bike, now));
+        assertEquals(List.of("Bike 1"), alerts.interrupted().stream().map(AlertRepository.Interrupted::title).toList());
+
+        alerts.release(bike.id());
+        assertEquals(1, alerts.newListings(List.of(GRAVEL), now.minusHours(1)).size());
+
+        assertTrue(alerts.claim(bike, now));
+        alerts.delivered(bike.id());
+        alerts.release(bike.id()); // a delivered alert stays
+        assertEquals(0, alerts.interrupted().size());
+        assertEquals(0, alerts.newListings(List.of(GRAVEL), now.minusHours(1)).size());
     }
 
     // --- problem reports
