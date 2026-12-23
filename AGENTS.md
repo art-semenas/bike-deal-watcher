@@ -85,11 +85,12 @@ Under `src/main/java/dev/bikemonitor/`:
 - Each check is PASS, FAIL or UNKNOWN. **UNKNOWN never becomes FAIL.** PASS is sent as "✅ Подходит", UNKNOWN as "❓ Нужно уточнить", FAIL is not sent; its reason is logged and saved in `decision`.
 - In the gravel category, unknown or 29″ wheels alone do not make an ad unclear.
 - An ad for several bikes is unclear: do not judge size, brakes or wheels from it.
+- Gravel bikes filed in other categories are found by title or model (`GravelBikes`). Their `category` in the rules is null.
 - Frame size depends on brand and rider height. The same letter means different sizes.
 - `OtherModels` lists only models that are never gravel bikes. When in doubt, leave a model out.
 - An ad is marked removed only when its own page says so, not because a sweep missed it.
 - Read ads literally: sellers mention other bikes, replaced parts and tyre mileage in descriptions.
-- Database changes: add the next `changes/NNN-name.sql` (next free: `011`) and list it in `db.changelog-master.yaml`. Never edit one that has run.
+- Database changes: add the next `changes/NNN-name.sql` (next free: `012`) and list it in `db.changelog-master.yaml`. Never edit one that has run.
 
 ## Style
 

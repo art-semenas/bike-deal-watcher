@@ -5,6 +5,7 @@ import dev.bikemonitor.eval.text.NormalizedText;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -82,6 +83,17 @@ public final class ModelCatalog {
                 .filter(e -> e.pattern.matcher(names.plain()).find())
                 .map(e -> e.model.brand() + " " + e.model.name())
                 .findFirst();
+    }
+
+    /** Families that also have road bikes, or whose name means something else too ("GX" is a SRAM groupset). */
+    private static final Set<String> NOT_ONLY_GRAVEL = Set.of("Endurace", "Speedster", "Addict", "Domane", "Supreme", "GX");
+
+    /** True when the normalized text names the brand and a model that is always a gravel or cyclocross bike. */
+    public static boolean isGravelModel(String plainText) {
+        return FAMILIES.stream()
+                .filter(e -> !NOT_ONLY_GRAVEL.contains(e.model.name()))
+                .filter(e -> plainText.contains(e.model.brand().toLowerCase(Locale.ROOT)))
+                .anyMatch(e -> e.pattern.matcher(plainText).find());
     }
 
     /** brandName may be null; when given, only models of that brand are considered. */

@@ -116,6 +116,10 @@ public final class PreFilter {
         if (bt.known() && (bt.value() == BikeType.GRAVEL || bt.value() == BikeType.CYCLOCROSS)) {
             return check("type", CheckStatus.PASS, "TYPE_GRAVEL_KEYWORD", bt.evidence());
         }
+        boolean gravelCategory = in.category() != null && profile.gravelCategories().contains(in.category());
+        if (!gravelCategory && GravelBikes.namesGravel(in.title(), in.params())) {
+            return check("type", CheckStatus.PASS, "TYPE_GRAVEL_NAMED", null);
+        }
         // an explicit other type in the title beats the category
         if (bt.known() && bt.source() == Source.TITLE) {
             return check("type", CheckStatus.FAIL, "TYPE_OTHER_KEYWORD", bt.evidence());
@@ -123,7 +127,7 @@ public final class PreFilter {
         if (in.category() == null) {
             return check("type", CheckStatus.UNKNOWN, "TYPE_UNCLEAR", null);
         }
-        if (profile.gravelCategories().contains(in.category())) {
+        if (gravelCategory) {
             return check("type", CheckStatus.PASS, "TYPE_BY_CATEGORY", in.category());
         }
         // gravel bikes are sometimes filed under other categories, but then the text names the type

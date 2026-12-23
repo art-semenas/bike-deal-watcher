@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/** Candidates come from the alert categories, plus gravel bikes filed elsewhere (listing.looks_gravel). */
 @Repository
 public class AlertRepository {
 
@@ -49,7 +50,7 @@ public class AlertRepository {
                    (l.details_fetched_at IS NOT NULL OR l.details_attempts >= 3) AS details_ready
               FROM listing l
              WHERE l.status = 'active'
-               AND EXISTS (SELECT 1 FROM listing_category lc WHERE lc.listing_id = l.id AND lc.category IN (:cats))
+               AND (l.looks_gravel OR EXISTS (SELECT 1 FROM listing_category lc WHERE lc.listing_id = l.id AND lc.category IN (:cats)))
                AND l.first_seen > :cutoff
                AND NOT EXISTS (SELECT 1 FROM notification n WHERE n.listing_id = l.id AND n.kind = 'new')
              ORDER BY l.first_seen
@@ -69,7 +70,7 @@ public class AlertRepository {
               FROM listing l
              WHERE l.status = 'active' AND l.price IS NOT NULL
                AND EXISTS (SELECT 1 FROM listing_category lc JOIN sweep s ON s.category = lc.category
-                            WHERE lc.listing_id = l.id AND lc.category IN (:cats)
+                            WHERE lc.listing_id = l.id AND (l.looks_gravel OR lc.category IN (:cats))
                               AND (l.last_seen >= s.started OR l.gone_checked_at > :checked))
              ORDER BY l.first_seen DESC, l.id DESC
             """;
@@ -82,7 +83,7 @@ public class AlertRepository {
                    (l.details_fetched_at IS NOT NULL OR l.details_attempts >= 3) AS details_ready
               FROM listing l
              WHERE l.status = 'active'
-               AND EXISTS (SELECT 1 FROM listing_category lc WHERE lc.listing_id = l.id AND lc.category IN (:cats))
+               AND (l.looks_gravel OR EXISTS (SELECT 1 FROM listing_category lc WHERE lc.listing_id = l.id AND lc.category IN (:cats)))
              ORDER BY l.id
             """;
 
@@ -102,7 +103,7 @@ public class AlertRepository {
               JOIN ranked cur  ON cur.listing_id = l.id AND cur.rn = 1
               JOIN ranked prev ON prev.listing_id = l.id AND prev.rn = 2
              WHERE l.status = 'active'
-               AND EXISTS (SELECT 1 FROM listing_category lc WHERE lc.listing_id = l.id AND lc.category IN (:cats))
+               AND (l.looks_gravel OR EXISTS (SELECT 1 FROM listing_category lc WHERE lc.listing_id = l.id AND lc.category IN (:cats)))
                AND cur.seen_at > :cutoff
                AND cur.price < prev.price * (1 - CAST(:pct AS numeric) / 100)
                AND NOT EXISTS (SELECT 1 FROM notification n

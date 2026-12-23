@@ -61,11 +61,13 @@ public class AlertRules {
      * Until then the alert waits (it is dropped silently once the listing is older than max-age).
      */
     private boolean mustWaitForDetails(AlertRepository.Candidate c) {
-        return !c.detailsReady() && c.categories().stream().anyMatch(crawlProps.detailsCategories()::contains);
+        return !c.detailsReady() && (c.categories().stream().anyMatch(crawlProps.detailsCategories()::contains)
+                // found by its title or model in another category: its page is read too
+                || c.categories().stream().noneMatch(props.categories()::contains));
     }
 
     ListingInput toInput(AlertRepository.Candidate c) {
-        // a listing can be in several categories: use the first one alerts are configured for
+        // a listing can be in several categories: use the first one alerts are configured for (none: found elsewhere)
         String category = props.categories().stream().filter(c.categories()::contains).findFirst().orElse(null);
         return new ListingInput(c.id(), c.url(), c.title(), c.description(), c.price(), c.currency(), c.city(),
                 category, c.params(), c.details());

@@ -184,6 +184,13 @@ docker exec bike-monitor-db-1 psql -U bikes -d bikes -c "select decided_at, titl
 
 An alert is written to `notification` before it is sent and marked `delivered` afterwards; unique indexes allow one `new` alert per bike and one `price_drop` per price. After a crash in between, the alert is not repeated: a short note with the link says that it may have arrived already. The daily list is not protected this way.
 
+### Gravel bikes in other categories (`GravelBikes`)
+
+- Every crawl marks an ad with `listing.looks_gravel` when its title or model field names a gravel bike: the word gravel or cyclocross, or a model that is always one, such as Stevens Gavere (`ModelCatalog.isGravelModel`). Electric bikes and wanted ads are left out. "CX", "krosinis" and "cross bike" do not count outside the gravel category.
+- Only the pages of marked ads are read there. They get the same rules, alerts, daily list and saved decisions. Unknown wheels do make such an ad unclear.
+- Only the categories in `crawl.categories` are covered. Road bikes (`plento-sportiniai`) are not crawled.
+- A frame or a spare part with "gravel" in its title can pass this step; most of them fail on the price.
+
 ### Running in Docker
 
 Stop a copy started with Maven first, then in the project folder:

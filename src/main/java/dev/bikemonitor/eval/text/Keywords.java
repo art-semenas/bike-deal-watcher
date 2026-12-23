@@ -48,7 +48,7 @@ public final class Keywords {
 
     // not a bike for sale (title only)
     public static final KeywordRule WANTED = KeywordRule.plain(
-            "(?:perku|superku|pirkciau|pirksiu|ieskau|ieskome)(?![a-z0-9])");
+            "(?:perku|perka|perkame|superku|pirkciau|pirksiu|ieskau|ieskome)(?![a-z0-9])");
     public static final KeywordRule FRAMESET = KeywordRule.plain("frame\\s?set\\w*");
 
     // bike type

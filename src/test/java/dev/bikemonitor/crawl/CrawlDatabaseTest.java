@@ -9,6 +9,7 @@ import dev.bikemonitor.alert.DecisionService;
 import dev.bikemonitor.alert.HealthService;
 import dev.bikemonitor.alert.RulesVersion;
 import dev.bikemonitor.eval.attribute.ListingInput;
+import dev.bikemonitor.eval.prefilter.BuyerProfile;
 import dev.bikemonitor.eval.prefilter.BuyerProperties;
 import dev.bikemonitor.eval.prefilter.EvalRepository;
 import dev.bikemonitor.eval.prefilter.MechanicalDiscPolicy;
@@ -301,6 +302,38 @@ class CrawlDatabaseTest {
         alerts.release(bike.id()); // a delivered alert stays
         assertEquals(0, alerts.interrupted().size());
         assertEquals(0, alerts.newListings(List.of(GRAVEL), now.minusHours(1)).size());
+    }
+
+    // --- gravel bikes in other categories
+
+    @Test
+    void gravelBikeInAnotherCategoryIsReadAndAnnounced() throws Exception {
+        String html = page(1, 2).replace("Bike 1", "Stevens Gavere 56 cm");
+        when(site.fetchPage(any(), anyInt())).thenReturn(html);
+        when(site.fetchListing(any())).thenReturn(LISTING_PAGE);
+        crawl(CrawlService.Mode.FULL, CITY);
+
+        AlertRepository alerts = new AlertRepository(jdbc, mapper);
+        TelegramProperties tp = new TelegramProperties(true, "t", "c", List.of(GRAVEL), null, null, null,
+                List.of(), List.of(), Duration.ofHours(24), 5, 10);
+        AlertRules rules = new AlertRules(tp, props(CITY), new PreFilter(BuyerProfile.defaults()));
+        List<AlertRepository.Candidate> found = alerts.newListings(List.of(GRAVEL), now.minusHours(1));
+        assertEquals(List.of("Stevens Gavere 56 cm"), found.stream().map(AlertRepository.Candidate::title).toList());
+        assertEquals(AlertRules.Outcome.WAIT, rules.decide(found.get(0)).outcome());
+
+        new DetailService(site, new SkelbiuDetailParser(), listings, props(CITY), new CrawlLock(), new SiteProblems(jdbc))
+                .fetchPending();
+        verify(site, times(1)).fetchListing(any());
+        verify(site).fetchListing(url(1));
+        assertEquals(AlertRules.Outcome.REVIEW,
+                rules.decide(alerts.newListings(List.of(GRAVEL), now.minusHours(1)).get(0)).outcome());
+        assertEquals(1, alerts.stillForSale(List.of(GRAVEL), now.minusDays(3)).size());
+        assertEquals(1, alerts.active(List.of(GRAVEL)).size());
+
+        // the seller changed the title
+        when(site.fetchPage(any(), anyInt())).thenReturn(page(1, 2));
+        crawl(CrawlService.Mode.FULL, CITY);
+        assertEquals(0, alerts.active(List.of(GRAVEL)).size());
     }
 
     // --- one copy of the app

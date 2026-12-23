@@ -22,7 +22,7 @@ Last reviewed: 2026-12-23.
 | 5 | R5 | Warn in Telegram when the crawler stops working | A site change or block would look like "no new bikes" | S | done |
 | 6 | R7 | Save every decision and score | Shows why a bike was dropped and whether a rule is wrong | M | done |
 | 7 | R8 | Run the app in Docker | Starts with the database, no terminal needed | S | done |
-| 8 | R6 | Find gravel bikes filed under other categories | A few suitable ads are never evaluated | M | todo |
+| 8 | R6 | Find gravel bikes filed under other categories | A few suitable ads are never evaluated | M | done |
 | 9 | R9 | AI extraction for ads the rules cannot read | Fewer "Нужно уточнить" | L | todo, needs you |
 
 Size: S = one small change, M = several classes with tests, L = should be split into steps first.
@@ -47,10 +47,8 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 - Done: Telegram says once when the site blocks the app, a category page has no ads, or nothing was read for 6 hours, and once when it works again. Details: `PROJECT_OVERVIEW.md`, "Problem reports".
 
 ### R6. Gravel bikes in other categories
-- Read the pages of ads elsewhere only if the title or model field looks like gravel, then apply the same rules and alerts.
-- A search on 2026-12-23 found only about 5 real gravel or cyclocross bikes between 300 and 800 €, and most were last seen in November. Low priority for that reason.
-- **Default:** only the categories already crawled. Adding road bikes (`plento-sportiniai`) is a separate choice because it makes sweeps longer.
-- **Done when:** such a bike produces an alert, without reading the pages of every ad in those categories.
+- Done: gravel bikes in the other crawled categories are found by title or model and get the same rules and alerts. Details: `PROJECT_OVERVIEW.md`, "Gravel bikes in other categories".
+- Still open: adding road bikes (`plento-sportiniai`) is a separate choice for you, because it makes sweeps longer.
 
 ### R7. Saved decisions
 - Done: the result, reasons, price, score and rules version of every bike are saved when they change, and a crash cannot send the same alert twice. Queries: `PROJECT_OVERVIEW.md`, "Saved decisions".
@@ -103,6 +101,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | R6: gravel bikes filed under other categories |
 | 2026-12-23 | R8: the app runs in Docker, only one copy works |
 | 2026-12-23 | R7: saved decisions, no repeated alerts after a crash |
 | 2026-12-23 | R5: Telegram warning when the site cannot be read |

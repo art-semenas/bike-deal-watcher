@@ -2,6 +2,7 @@ package dev.bikemonitor.listing;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.bikemonitor.eval.prefilter.GravelBikes;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,13 +37,14 @@ public class ListingRepository {
                 .query((rs, i) -> new Existing(rs.getLong("id"), rs.getBigDecimal("price")))
                 .optional();
 
+        boolean looksGravel = GravelBikes.looksGravel(l.title(), l.params());
         if (existing.isEmpty()) {
             Long id = jdbc.sql("""
                             INSERT INTO listing (external_id, url, title, price, currency, city,
-                                                 posted_relative, params, image_url, category,
+                                                 posted_relative, params, image_url, category, looks_gravel,
                                                  status, first_seen, last_seen)
                             VALUES (:eid, :url, :title, :price, :currency, :city,
-                                    :posted, CAST(:params AS jsonb), :image, :category,
+                                    :posted, CAST(:params AS jsonb), :image, :category, :gravel,
                                     'active', :now, :now)
                             RETURNING id
                             """)
@@ -56,6 +58,7 @@ public class ListingRepository {
                     .param("params", toJson(l))
                     .param("image", l.imageUrl(), Types.VARCHAR)
                     .param("category", category)
+                    .param("gravel", looksGravel)
                     .param("now", now)
                     .query(Long.class)
                     .single();
@@ -69,7 +72,7 @@ public class ListingRepository {
                         UPDATE listing
                            SET url = :url, title = :title, price = :price, currency = :currency,
                                city = :city, posted_relative = :posted, params = CAST(:params AS jsonb),
-                               image_url = :image, status = 'active', last_seen = :now
+                               image_url = :image, looks_gravel = :gravel, status = 'active', last_seen = :now
                          WHERE id = :id
                         """)
                 .param("id", old.id())
@@ -81,6 +84,7 @@ public class ListingRepository {
                 .param("posted", l.postedRelative(), Types.VARCHAR)
                 .param("params", toJson(l))
                 .param("image", l.imageUrl(), Types.VARCHAR)
+                .param("gravel", looksGravel)
                 .param("now", now)
                 .update();
         saveCategory(old.id(), category, now);
@@ -107,7 +111,7 @@ public class ListingRepository {
 
     /**
      * Active listings that the last complete full sweep of one of their categories did not see, and whose page was
-     * not checked since recheckBefore. Listings of the priority categories come first.
+     * not checked since recheckBefore. Listings of the priority categories and gravel bikes filed elsewhere come first.
      */
     public List<Pending> findMissing(List<String> categories, List<String> priority, OffsetDateTime recheckBefore,
                                      int limit) {
@@ -125,8 +129,8 @@ public class ListingRepository {
                            AND EXISTS (SELECT 1 FROM listing_category lc JOIN sweep s ON s.category = lc.category
                                         WHERE lc.listing_id = l.id AND lc.category IN (:categories)
                                           AND l.last_seen < s.started)
-                         ORDER BY EXISTS (SELECT 1 FROM listing_category lc
-                                           WHERE lc.listing_id = l.id AND lc.category IN (:priority)) DESC,
+                         ORDER BY (l.looks_gravel OR EXISTS (SELECT 1 FROM listing_category lc
+                                           WHERE lc.listing_id = l.id AND lc.category IN (:priority))) DESC,
                                   l.gone_checked_at NULLS FIRST, l.last_seen, l.id
                          LIMIT :limit
                         """)
@@ -145,7 +149,7 @@ public class ListingRepository {
                 .update();
     }
 
-    /** Newest active listings of the given categories whose page has not been read yet. */
+    /** Newest active listings of the given categories, and gravel bikes filed elsewhere, whose page has not been read yet. */
     public List<Pending> findPendingDetails(List<String> categories, int limit) {
         if (categories == null || categories.isEmpty()) {
             return List.of();
@@ -153,8 +157,8 @@ public class ListingRepository {
         return jdbc.sql("""
                         SELECT id, url FROM listing l
                          WHERE status = 'active' AND details_fetched_at IS NULL AND details_attempts < 3
-                           AND EXISTS (SELECT 1 FROM listing_category lc
-                                        WHERE lc.listing_id = l.id AND lc.category IN (:categories))
+                           AND (l.looks_gravel OR EXISTS (SELECT 1 FROM listing_category lc
+                                        WHERE lc.listing_id = l.id AND lc.category IN (:categories)))
                          ORDER BY first_seen DESC, id DESC
                          LIMIT :limit
                         """)
