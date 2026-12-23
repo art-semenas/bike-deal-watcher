@@ -1,5 +1,6 @@
 package dev.bikemonitor.eval.attribute;
 
+import dev.bikemonitor.eval.component.Brand;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -67,6 +68,32 @@ class BikeAttributesExtractorTest {
         assertTrue(a.contradictions.isEmpty(), a.contradictions.toString());
         // evidence is verbatim text from the listing
         assertTrue(description.contains(a.tireWidthMm.evidence()), a.tireWidthMm.evidence());
+    }
+
+    /** The brand of an ad whose field "Gamintojas" says maker. */
+    private Fact<Brand> brand(String maker, String title, String description) {
+        return extractor.extract(new ListingInput(1, null, title, description, new BigDecimal("700"), "EUR", null,
+                "gravel-krosiniai-dviraciai", List.of(), Map.of("Gamintojas", maker))).brand;
+    }
+
+    @Test
+    void brandOfAPartInTheDescriptionDoesNotMatter() {
+        Fact<Brand> b = brand("Rondo", "Rondo Mylc XL", "Parduodu gravel dviratį. Cube Acid platforminiai pedalai.");
+        assertEquals("Rondo", b.value().name());
+        assertFalse(b.conflicting());
+    }
+
+    @Test
+    void brandInTheDescriptionCountsWhenTheTitleHasNone() {
+        assertTrue(brand("Specialized", "Dydis", "Tvarkingas BMC Streetracer SR01 dviratis.").conflicting());
+    }
+
+    @Test
+    void diamantIsSoldAsTrek() {
+        Fact<Brand> b = brand("Trek", "Trek Diamant Nhoma Pro GRX 2x12 2026", "Labai mažai naudotas");
+        assertEquals("Diamant", b.value().name());
+        assertFalse(b.conflicting());
+        assertTrue(brand("Trek", "Cube Nuroad", "Labai mažai naudotas").conflicting());
     }
 
     @Test

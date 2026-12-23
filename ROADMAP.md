@@ -100,6 +100,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | Frame size charts for 18 more brands and for Trek letter sizes |
 | 2026-12-23 | Brake type read from the text when the site says only "disc" |
 | 2026-12-23 | Sellers' phone numbers and emails are no longer stored |
 | 2026-12-23 | Road bike category added to the crawl |

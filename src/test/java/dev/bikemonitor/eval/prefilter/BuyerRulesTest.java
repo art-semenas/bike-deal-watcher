@@ -50,6 +50,26 @@ class BuyerRulesTest {
             "180, Trek Checkpoint dydis 56 cm, PASS, SIZE_BRAND_CHART",
             "180, Trek Checkpoint dydis 52 cm, FAIL, SIZE_BRAND_CHART",
             "168, Trek Checkpoint dydis 52 cm, PASS, SIZE_BRAND_CHART",
+            "180, Ctm Gravel Dviratis 56cm rėmas ( Shimano GRX ), PASS, SIZE_BRAND_CHART",
+            "180, Marin gestalt dydis 58 cm, UNKNOWN, SIZE_BRAND_CHART",
+            // brands known only for their size chart
+            "180, Megamo Jakar Shimano GRX dydis L, PASS, SIZE_BRAND_CHART",
+            "180, Ghost road rage gravel dviratis dydis L 2x10grx, PASS, SIZE_BRAND_CHART",
+            "180, Gravel dviratis Ghost Road Rage Eq (2022) dydis S, FAIL, SIZE_BRAND_CHART",
+            "180, Bergamont gran durance 4 gravel dviratis dydis L, PASS, SIZE_BRAND_CHART",
+            "180, Triban Grvl 520 – M dydis, PASS, SIZE_BRAND_CHART",
+            "180, White GX Ltd Gravelis dydis M, PASS, SIZE_BRAND_CHART",
+            "180, Gravel white spalvos dydis M, UNKNOWN, SIZE_LETTER_ONLY",
+            // the maker is Diamant, which belongs to Trek
+            "180, Trek Diamant Nhoma Pro GRX 2x12 2026 dydis L, PASS, SIZE_BRAND_CHART",
+            // two charts of one brand: one rejects, the other does not
+            "180, Trek Checkpoint Alr 4 dydis L, UNKNOWN, SIZE_BRAND_CHART",
+            "180, White GX Ltd dydis S, UNKNOWN, SIZE_BRAND_CHART",
+            "180, Rose Backroad 2024 dydis L, UNKNOWN, SIZE_BRAND_CHART",
+            // both charts reject
+            "180, Trek checkpoint alr 4 gen 3 2026m dydis XL, FAIL, SIZE_BRAND_CHART",
+            // one fits, the other is a near miss
+            "180, KTM gravelator 25 dydis M, PASS, SIZE_BRAND_CHART",
             // no chart for the brand
             "180, Gravel dydis 56 cm, PASS, SIZE_CM_ESTIMATE",
             "180, Gravel dydis 58 cm, UNKNOWN, SIZE_CM_ESTIMATE",

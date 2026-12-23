@@ -8,7 +8,10 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Brand names and their liquidity tier (section 5 of the scoring spec). Edit the lists to tune. */
+/**
+ * Brand names and their liquidity tier (section 5 of the scoring spec). Edit the lists to tune. Brands with tier UNKNOWN
+ * are listed for their size charts only and get no points for the brand.
+ */
 public final class BrandCatalog {
 
     private record Entry(String name, BrandTier tier, Pattern pattern, boolean weak) {
@@ -22,7 +25,7 @@ public final class BrandCatalog {
     private static final List<Entry> ENTRIES = List.of(
             e("Specialized", BrandTier.TOP, "specialized", false),
             e("Cannondale", BrandTier.TOP, "cannondale", false),
-            e("Trek", BrandTier.TOP, "trek", false),
+            e("Trek", BrandTier.TOP, "trek(?!\\s+diamant)", false),
             e("Canyon", BrandTier.TOP, "canyon", false),
             e("Giant", BrandTier.TOP, "giant", false),
             e("Orbea", BrandTier.TOP, "orbea", false),
@@ -34,7 +37,26 @@ public final class BrandCatalog {
             e("Ridley", BrandTier.MID, "ridley", false),
             e("Focus", BrandTier.MID, "focus", true),
             e("GT", BrandTier.MID, "gt", true),
-            e("Companion", BrandTier.LOW, "companion", false));
+            e("Companion", BrandTier.LOW, "companion", false),
+            e("Bergamont", BrandTier.UNKNOWN, "bergamont", false),
+            e("Bianchi", BrandTier.UNKNOWN, "bianchi", false),
+            e("BMC", BrandTier.UNKNOWN, "bmc", false),
+            e("Corratec", BrandTier.UNKNOWN, "corratec", false),
+            e("CTM", BrandTier.UNKNOWN, "ctm", false),
+            e("Kellys", BrandTier.UNKNOWN, "kellys", false),
+            e("KTM", BrandTier.UNKNOWN, "ktm", false),
+            e("Lapierre", BrandTier.UNKNOWN, "lapierre", false),
+            e("Megamo", BrandTier.UNKNOWN, "megamo", false),
+            e("Niner", BrandTier.UNKNOWN, "niner", false),
+            e("Triban", BrandTier.UNKNOWN, "triban", false),
+            e("BH", BrandTier.UNKNOWN, "bh", true),
+            e("Diamant", BrandTier.UNKNOWN, "diamant", true),
+            e("Ghost", BrandTier.UNKNOWN, "ghost", true),
+            e("Marin", BrandTier.UNKNOWN, "marin", true),
+            e("Rondo", BrandTier.UNKNOWN, "rondo", true),
+            e("Rose", BrandTier.UNKNOWN, "rose(?!\\s+gold)", true),
+            // also a colour: only as the whole "manufacturer" field or before a model name
+            e("White", BrandTier.UNKNOWN, "^white$|white(?=\\s+(?:gx|riche))", true));
 
     private BrandCatalog() {
     }

@@ -1,5 +1,6 @@
 package dev.bikemonitor.eval.attribute;
 
+import dev.bikemonitor.eval.component.Brand;
 import dev.bikemonitor.eval.component.ComponentClassifier;
 import dev.bikemonitor.eval.component.Drivetrain;
 import dev.bikemonitor.eval.component.GroupsetInfo;
@@ -15,7 +16,8 @@ import java.util.function.BinaryOperator;
  * Combines the structured fields, the description and the title of a listing into one BikeAttributes.
  * Priority when sources agree on nothing: structured fields, then description, then title.
  * A vague brake value ("disc") is made exact by another source ("hydraulic disc").
- * Disagreements are never hidden: they are listed in contradictions and the fact is marked conflicting.
+ * Disagreements are never hidden: they are listed in contradictions and the fact is marked conflicting. The one
+ * exception is a brand in the description when the field and the title agree on another: it is the brand of a part.
  */
 public final class BikeAttributesExtractor {
 
@@ -33,7 +35,9 @@ public final class BikeAttributesExtractor {
         BikeAttributes r = new BikeAttributes();
         List<Contradiction> c = r.contradictions;
 
-        r.brand = pick("brand", c, (a, b) -> a.name().equalsIgnoreCase(b.name()), s.brand, d.brand, t.brand);
+        boolean brandIsClear = s.brand.known() && t.brand.known() && brandsCompatible(s.brand.value(), t.brand.value());
+        r.brand = pickExact("brand", c, BikeAttributesExtractor::brandsCompatible, BikeAttributesExtractor::exactBrand,
+                s.brand, brandIsClear ? Fact.unknown() : d.brand, t.brand);
         r.model = pick("model", c, (a, b) -> a.equalsIgnoreCase(b), s.model, d.model, t.model);
         r.modelYear = pick("model_year", c, Objects::equals, s.modelYear, d.modelYear, t.modelYear);
         r.frameSizeCm = pick("frame_size_cm", c, Objects::equals, s.frameSizeCm, d.frameSizeCm, t.frameSizeCm);
@@ -134,6 +138,19 @@ public final class BikeAttributesExtractor {
             return internal.isEmpty() ? Fact.unknown() : internal.get(0);
         }
         return conflict ? chosen.asConflicting() : chosen;
+    }
+
+    /** Diamant belongs to Trek and is sold in Trek shops, so sellers choose Trek as the maker. */
+    private static boolean brandsCompatible(Brand a, Brand b) {
+        return a.name().equalsIgnoreCase(b.name()) || diamantOfTrek(a, b) || diamantOfTrek(b, a);
+    }
+
+    private static Fact<Brand> exactBrand(Fact<Brand> first, Fact<Brand> next) {
+        return diamantOfTrek(first.value(), next.value()) ? next : first;
+    }
+
+    private static boolean diamantOfTrek(Brand owner, Brand brand) {
+        return owner.name().equals("Trek") && brand.name().equals("Diamant");
     }
 
     private static boolean brakesCompatible(BrakeType a, BrakeType b) {

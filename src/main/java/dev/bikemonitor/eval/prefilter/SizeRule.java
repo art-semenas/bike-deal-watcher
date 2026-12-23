@@ -3,12 +3,14 @@ package dev.bikemonitor.eval.prefilter;
 import dev.bikemonitor.eval.attribute.BikeAttributes;
 import dev.bikemonitor.eval.component.FrameSizeCatalog;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
  * Does the frame fit the rider's height? Best evidence first: the height range in the listing, the brand's size
  * chart, then a rule of thumb for the size in cm. A letter alone never passes, because brands use letters differently,
- * but XL and larger is rejected when the rider is shorter than every XL chart we have starts at.
+ * but XL and larger is rejected when the rider is shorter than every XL chart we have starts at. When a brand has
+ * several charts for one size, it is rejected only if all of them say so.
  */
 final class SizeRule {
 
@@ -44,9 +46,9 @@ final class SizeRule {
         String brand = a.brand.known() && !a.brand.conflicting() ? a.brand.value().name() : null;
         if (brand != null) {
             Optional<CheckStatus> byCm = cm == null ? Optional.empty()
-                    : FrameSizeCatalog.byCm(brand, cm).map(this::fit);
+                    : fit(FrameSizeCatalog.byCm(brand, cm));
             Optional<CheckStatus> byLabel = label == null ? Optional.empty()
-                    : FrameSizeCatalog.byLabel(brand, label).map(this::fit);
+                    : fit(FrameSizeCatalog.byLabel(brand, label));
             if (byCm.isPresent() && byLabel.isPresent() && byCm.get() != byLabel.get()) {
                 return check(CheckStatus.UNKNOWN, "SIZE_CONFLICT", evidence);
             }
@@ -70,6 +72,15 @@ final class SizeRule {
                 .filter(s -> fit(s) == CheckStatus.FAIL || (s.label().endsWith("XL") && height < s.minHeight()))
                 .isPresent();
         return check(impossible ? CheckStatus.FAIL : CheckStatus.UNKNOWN, "SIZE_LETTER_ONLY", evidence);
+    }
+
+    /** The ad rarely says which chart is right, so charts that disagree leave the question open. */
+    private Optional<CheckStatus> fit(List<FrameSizeCatalog.Size> charts) {
+        List<CheckStatus> all = charts.stream().map(this::fit).distinct().toList();
+        if (all.size() < 2) {
+            return all.stream().findFirst();
+        }
+        return Optional.of(all.contains(CheckStatus.FAIL) ? CheckStatus.UNKNOWN : CheckStatus.PASS);
     }
 
     private CheckStatus fit(FrameSizeCatalog.Size s) {
