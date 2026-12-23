@@ -5,3 +5,6 @@ target/
 
 # output of local runs
 docs/run_logs.txt
+
+# database backups: contain texts written by other people
+backups/

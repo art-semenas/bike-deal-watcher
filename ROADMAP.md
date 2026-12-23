@@ -15,7 +15,7 @@ Last reviewed: 2026-12-23.
 
 | Order | ID | Item | Why | Size | Status |
 |---|---|---|---|---|---|
-| 1 | R1 | Database backup | Price history exists only on this computer | S | todo |
+| 1 | R1 | Database backup | Price history exists only on this computer | S | done |
 | 2 | R2 | Compare the price with similar bikes | Tells whether 500 € is cheap for that bike | M | todo |
 | 3 | R3 | Score matches from 0 to 100 | Shows which match to look at first | M | todo, after R2 |
 | 4 | R4 | Daily list of the best bikes still for sale | Alerts cover only bikes found in the last 24 hours; 22 bikes on sale match today | S | todo, after R3 |
@@ -30,10 +30,7 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 ## Items
 
 ### R1. Database backup
-- The code is already on GitHub (`origin`). The database is not backed up yet.
-- Add a script that dumps the database to a dated file outside git. It deletes nothing.
-- **Default:** run by hand; the dump folder is ignored by git, because ads contain other people's texts.
-- **Done when:** a dump has been restored into a separate test database and the row counts match.
+- Done: `scripts/backup-db.ps1`, run by hand. How to run and restore: `PROJECT_OVERVIEW.md`, "Database backup".
 
 ### R2. Price comparison
 - Compare a bike with gravel ads in our own database, including sold and removed ones, using the last asking price. The real sale price is unknown.
@@ -121,6 +118,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | R1: database backup script, restore tested |
 | 2026-12-23 | Code connected to a GitHub repository |
 | 2026-12-23 | Known fitness, hybrid and mountain models rejected |
 | 2026-12-23 | "Проверить" section in alerts |

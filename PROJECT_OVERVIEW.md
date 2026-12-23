@@ -139,6 +139,24 @@ Liquibase change sets (`src/main/resources/db/changelog/changes`) create and ext
 
 Runtime configuration is in [application.properties](src/main/resources/application.properties). Secrets are intended to come from a local `.env` or environment variables. Category URLs, crawl timing, detail scope, Telegram options, and the buyer profile are currently configured there.
 
+### Database backup
+
+`scripts/backup-db.ps1` saves the whole database to `backups/bikes-<date>-<time>.dump`. The app may keep running. The script never deletes old backups, and git ignores the folder.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1
+# or to another disk or a synced folder:
+powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1 -Folder "E:\bike-backups"
+```
+
+To restore on a new computer, use an **empty** database and do it before the first start of the app:
+
+```powershell
+docker compose up -d
+docker compose cp backups\<file>.dump db:/tmp/restore.dump
+docker compose exec db pg_restore -U bikes -d bikes --exit-on-error /tmp/restore.dump
+```
+
 ## 4. Implementation assessment
 
 ### What is solid
