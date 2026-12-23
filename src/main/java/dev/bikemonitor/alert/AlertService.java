@@ -81,7 +81,7 @@ public class AlertService {
                 continue;
             }
             try {
-                telegram.sendMessage(AlertMessage.format(c, decision, buyer.riderHeightCm()));
+                telegram.sendMessage(AlertMessage.format(c, decision, buyer.riderHeightCm(), now));
             } catch (IOException e) {
                 log.warn("Telegram send failed, will retry next run: {}", e.getMessage());
                 return;

@@ -34,12 +34,15 @@ public class AlertRepository {
             String description,
             List<String> categories,
             boolean detailsReady,
-            Map<String, String> details) {
+            Map<String, String> details,
+            BigDecimal highestPrice,
+            OffsetDateTime firstSeen) {
     }
 
     private static final String NEW_SQL = """
             SELECT l.id, 'new' AS kind, l.url, l.title, l.price, CAST(NULL AS numeric) AS old_price,
-                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, CAST(l.details AS text) AS details,
+                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, CAST(l.details AS text) AS details, l.first_seen,
+                   (SELECT max(ph.price) FROM price_history ph WHERE ph.listing_id = l.id) AS highest_price,
                    (SELECT string_agg(lc.category, ',') FROM listing_category lc WHERE lc.listing_id = l.id) AS categories,
                    (l.details_fetched_at IS NOT NULL OR l.details_attempts >= 3) AS details_ready
               FROM listing l
@@ -58,7 +61,8 @@ public class AlertRepository {
                  WHERE price IS NOT NULL
             )
             SELECT l.id, 'price_drop' AS kind, l.url, l.title, cur.price AS price, prev.price AS old_price,
-                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, CAST(l.details AS text) AS details,
+                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, CAST(l.details AS text) AS details, l.first_seen,
+                   (SELECT max(ph.price) FROM price_history ph WHERE ph.listing_id = l.id) AS highest_price,
                    (SELECT string_agg(lc.category, ',') FROM listing_category lc WHERE lc.listing_id = l.id) AS categories,
                    (l.details_fetched_at IS NOT NULL OR l.details_attempts >= 3) AS details_ready
               FROM listing l
@@ -127,7 +131,9 @@ public class AlertRepository {
                 rs.getString("description"),
                 List.of(rs.getString("categories").split(",")),
                 rs.getBoolean("details_ready"),
-                parseDetails(rs.getString("details")));
+                parseDetails(rs.getString("details")),
+                rs.getBigDecimal("highest_price"),
+                rs.getObject("first_seen", OffsetDateTime.class));
     }
 
     private Map<String, String> parseDetails(String json) {

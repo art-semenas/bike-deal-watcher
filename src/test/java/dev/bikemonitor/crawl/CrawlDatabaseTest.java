@@ -145,6 +145,8 @@ class CrawlDatabaseTest {
         List<AlertRepository.Candidate> drops = alerts.priceDrops(List.of(GRAVEL), now.minusHours(1), 5);
         assertEquals(1, drops.size());
         assertEquals(0, new BigDecimal("700").compareTo(drops.get(0).oldPrice()));
+        assertEquals(0, new BigDecimal("700").compareTo(drops.get(0).highestPrice()));
+        assertEquals(2, Duration.between(drops.get(0).firstSeen(), now.plusSeconds(1)).toDays());
         alerts.recordSent(drops.get(0), now);
         assertTrue(alerts.priceDrops(List.of(GRAVEL), now.minusHours(1), 5).isEmpty());
     }

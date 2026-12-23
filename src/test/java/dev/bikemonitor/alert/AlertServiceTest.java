@@ -16,6 +16,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -36,7 +37,8 @@ import static org.mockito.Mockito.when;
 class AlertServiceTest {
 
     private static final String GRAVEL = "gravel-krosiniai-dviraciai";
-    private static final String GOOD = "Hidrauliniai diskiniai stabdžiai, 700c ratai, tinka 175-185 cm ūgiui, puikios būklės";
+    private static final String GOOD = "Hidrauliniai diskiniai stabdžiai, 700c ratai, tinka 175-185 cm ūgiui, puikios būklės. "
+            + "Pirktas 2025 m., rida 900 km, yra dokumentai";
 
     private final AlertRepository repository = mock(AlertRepository.class);
     private final TelegramClient telegram = mock(TelegramClient.class);
@@ -58,7 +60,7 @@ class AlertServiceTest {
     private static AlertRepository.Candidate bike(long id, String kind, String description, boolean ready) {
         return new AlertRepository.Candidate(id, kind, "https://x/" + id, "Bike <" + id + ">", new BigDecimal("700"),
                 "price_drop".equals(kind) ? new BigDecimal("1000") : null, "EUR", "Vilnius", List.of("Naudotas"), description,
-                List.of(GRAVEL), ready, Map.of());
+                List.of(GRAVEL), ready, Map.of(), null, null);
     }
 
     @Test
@@ -77,7 +79,7 @@ class AlertServiceTest {
         verify(telegram, times(2)).sendMessage(sent.capture());
         String good = sent.getAllValues().get(0);
         assertTrue(good.startsWith("✅ Подходит") && good.contains("Bike &lt;1&gt;"), good);
-        assertFalse(good.contains("Неясно") || good.contains("<code>"), good);
+        assertFalse(good.contains("Неясно") || good.contains("Проверить") || good.contains("<code>"), good);
         String review = sent.getAllValues().get(1);
         assertTrue(review.startsWith("❓ Нужно уточнить"), review);
         assertTrue(review.contains("тип тормозов не указан"), review);
@@ -115,7 +117,7 @@ class AlertServiceTest {
     @Test
     void adWithSeveralBikesAsksWhichOneFits() throws Exception {
         var c = new AlertRepository.Candidate(1, "new", "https://x/1", "Scott metrix XL + Canyon L", new BigDecimal("465"),
-                null, "EUR", "Kaunas", List.of("Naudotas"), GOOD, List.of(GRAVEL), true, Map.of("Rėmo dydis", "XL"));
+                null, "EUR", "Kaunas", List.of("Naudotas"), GOOD, List.of(GRAVEL), true, Map.of("Rėmo dydis", "XL"), null, null);
         when(repository.newListings(any(), any())).thenReturn(List.of(c));
 
         service.run();
@@ -125,6 +127,32 @@ class AlertServiceTest {
         String text = sent.getValue();
         assertTrue(text.startsWith("❓") && text.contains("несколько велосипедов") && !text.contains("рама "), text);
         assertTrue(text.contains("Kuris dviratis tiktų 180 cm ūgio žmogui"), text);
+    }
+
+    @Test
+    void oldChangedBikeStillMatchesButTellsWhatToCheck() throws Exception {
+        String ad = """
+                Hidrauliniai diskiniai stabdžiai, 700c, L (tinka apie 175–185 cm ūgiui)
+                Priekinis pavarų perjungiklis: Shimano 105
+                Galinis pavarų perjungiklis: Shimano Ultegra
+                Vairas siuo metu 46cm plocio, Gianto, bet pridesiu originalu Syncrosso 42cm""";
+        var c = new AlertRepository.Candidate(1, "price_drop", "https://x/1", "Scott speedster gravel 10",
+                new BigDecimal("500"), new BigDecimal("650"), "EUR", "Vilnius", List.of("Naudotas"), ad, List.of(GRAVEL),
+                true, Map.of("Pavarų skaičius", "22"), new BigDecimal("650"), OffsetDateTime.now().minusDays(32));
+        when(repository.priceDrops(any(), any(), anyInt())).thenReturn(List.of(c));
+
+        service.run();
+
+        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+        verify(telegram).sendMessage(sent.capture());
+        String text = sent.getValue();
+        assertTrue(text.startsWith("✅ Подходит") && !text.contains("Неясно"), text);
+        for (String part : List.of("Проверить:", "не указаны: год, пробег, документы", "не новее 2022 года",
+                "pridesiu originalu", "цена упала на 23% (было 650)", "продаётся давно",
+                "<code>Sveiki! Kelintų metų dviratis ir kiek maždaug nuvažiuota? Ar turite pirkimo dokumentus?",
+                "Kada keista grandinė ir kasetė?", "ar dviratis buvo kritęs?")) {
+            assertTrue(text.contains(part), part + " | " + text);
+        }
     }
 
     @Test

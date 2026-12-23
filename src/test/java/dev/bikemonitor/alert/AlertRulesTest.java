@@ -31,7 +31,7 @@ class AlertRulesTest {
                                                        String description, boolean detailsReady) {
         return new AlertRepository.Candidate(1, "new", "https://www.skelbiu.lt/skelbimai/x-1.html", "Scott Gravel",
                 price == null ? null : new BigDecimal(price), null, "EUR", "Kaunas", params, description,
-                List.of("miesto-dviraciai", "gravel-krosiniai-dviraciai"), detailsReady, Map.of());
+                List.of("miesto-dviraciai", "gravel-krosiniai-dviraciai"), detailsReady, Map.of(), null, null);
     }
 
     private static final String GOOD = "Hidrauliniai diskiniai stabdžiai, 700c ratai, tinka 175-185 cm ūgiui, puikios būklės";
@@ -96,7 +96,7 @@ class AlertRulesTest {
     void factsFromTheParameterTableAreUsed() {
         AlertRules r = rules(null, null, null, List.of(), List.of());
         var c = new AlertRepository.Candidate(1, "new", "u", "Scott Gravel", new BigDecimal("700"), null, "EUR", null,
-                List.of(), null, List.of("gravel-krosiniai-dviraciai"), true, Map.of("Stabdžių tipas", "Mechaniniai"));
+                List.of(), null, List.of("gravel-krosiniai-dviraciai"), true, Map.of("Stabdžių tipas", "Mechaniniai"), null, null);
         assertTrue(r.decide(c).reason().contains("BRAKES_MECHANICAL"));
     }
 }

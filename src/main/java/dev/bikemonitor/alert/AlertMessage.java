@@ -4,10 +4,12 @@ import dev.bikemonitor.eval.attribute.BikeAttributes;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 /** Builds the Telegram message (HTML mode). Everything that comes from the site is escaped. */
 final class AlertMessage {
@@ -15,7 +17,8 @@ final class AlertMessage {
     private AlertMessage() {
     }
 
-    static String format(AlertRepository.Candidate c, AlertRules.Decision decision, int riderHeightCm) {
+    static String format(AlertRepository.Candidate c, AlertRules.Decision decision, int riderHeightCm,
+                         OffsetDateTime now) {
         StringBuilder sb = new StringBuilder();
         sb.append(decision.outcome() == AlertRules.Outcome.REVIEW ? "❓ Нужно уточнить" : "✅ Подходит").append(" · ")
                 .append("price_drop".equals(c.kind()) ? "📉 цена снизилась" : "🆕 новое объявление").append('\n');
@@ -48,16 +51,22 @@ final class AlertMessage {
         // a match can still have a minor unknown (wheel size), which is not worth a question
         List<ReviewNotes.Note> notes = decision.outcome() == AlertRules.Outcome.REVIEW
                 ? ReviewNotes.unclear(decision.result(), riderHeightCm) : List.of();
-        if (!notes.isEmpty()) {
-            sb.append("\n\nНеясно:");
-            notes.forEach(n -> sb.append("\n• ").append(escape(n.text())));
-        }
-        List<String> questions = notes.stream().map(ReviewNotes.Note::question).filter(Objects::nonNull).toList();
+        List<ReviewNotes.Note> toCheck = ViewingNotes.of(c, decision.result(), now);
+        section(sb, "Неясно", notes);
+        section(sb, "Проверить", toCheck);
+        List<String> questions = Stream.concat(notes.stream(), toCheck.stream()).map(ReviewNotes.Note::question).filter(Objects::nonNull).toList();
         if (!questions.isEmpty()) {
             // <code>: one tap in Telegram copies the whole text
             sb.append("\n\nВопрос продавцу:\n<code>Sveiki! ").append(escape(String.join(" ", questions))).append("</code>");
         }
         return sb.toString();
+    }
+
+    private static void section(StringBuilder sb, String title, List<ReviewNotes.Note> notes) {
+        if (!notes.isEmpty()) {
+            sb.append("\n\n").append(title).append(':');
+            notes.forEach(n -> sb.append("\n• ").append(escape(n.text())));
+        }
     }
 
     private static String size(BikeAttributes a) {
