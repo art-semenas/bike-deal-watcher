@@ -1,5 +1,6 @@
 package dev.bikemonitor.alert;
 
+import dev.bikemonitor.eval.prefilter.BuyerProperties;
 import dev.bikemonitor.telegram.TelegramClient;
 import dev.bikemonitor.telegram.TelegramProperties;
 import org.slf4j.Logger;
@@ -10,7 +11,11 @@ import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class AlertService {
@@ -21,13 +26,17 @@ public class AlertService {
     private final AlertRules rules;
     private final TelegramClient telegram;
     private final TelegramProperties props;
+    private final BuyerProperties buyer;
+    /** Dropped alerts already logged: every run sees the same candidates again. */
+    private final Set<String> loggedDrops = new HashSet<>();
 
     public AlertService(AlertRepository repository, AlertRules rules, TelegramClient telegram,
-                        TelegramProperties props) {
+                        TelegramProperties props, BuyerProperties buyer) {
         this.repository = repository;
         this.rules = rules;
         this.telegram = telegram;
         this.props = props;
+        this.buyer = buyer;
     }
 
     public void run() {
@@ -44,18 +53,35 @@ public class AlertService {
 
         List<AlertRepository.Candidate> candidates = new ArrayList<>();
         candidates.addAll(repository.priceDrops(props.categories(), cutoff, props.priceDropMinPercent()));
-        candidates.addAll(repository.newListings(props.categories(), cutoff));
+        Map<Long, AlertRepository.Candidate> unannounced = new HashMap<>();
+        for (AlertRepository.Candidate c : repository.newListings(props.categories(), cutoff)) {
+            candidates.add(c);
+            unannounced.put(c.id(), c);
+        }
 
         int sent = 0;
+        Set<String> drops = new HashSet<>();
         for (AlertRepository.Candidate c : candidates) {
             if (sent >= props.maxPerRun()) {
                 break;
             }
-            if (!rules.matches(c) || rules.mustWaitForDetails(c)) {
+            if ("new".equals(c.kind()) && !unannounced.containsKey(c.id())) {
+                continue; // its price drop was sent a moment ago, one message is enough
+            }
+            AlertRules.Decision decision = rules.decide(c);
+            if (decision.outcome() == AlertRules.Outcome.WAIT) {
+                continue;
+            }
+            if (decision.outcome() == AlertRules.Outcome.DROP) {
+                String key = c.id() + " " + c.kind() + " " + c.price() + " " + decision.reason();
+                drops.add(key);
+                if (loggedDrops.add(key)) {
+                    log.info("No alert ({}): {} | {} | {}", c.kind(), decision.reason(), c.title(), c.url());
+                }
                 continue;
             }
             try {
-                telegram.sendMessage(AlertMessage.format(c, AlertRules.frameCm(c)));
+                telegram.sendMessage(AlertMessage.format(c, decision, buyer.riderHeightCm()));
             } catch (IOException e) {
                 log.warn("Telegram send failed, will retry next run: {}", e.getMessage());
                 return;
@@ -64,7 +90,14 @@ public class AlertService {
                 return;
             }
             repository.recordSent(c, now);
+            AlertRepository.Candidate asNew = unannounced.remove(c.id());
+            if (asNew != null && asNew != c) {
+                repository.recordSent(asNew, now);
+            }
             sent++;
+        }
+        if (sent < props.maxPerRun()) {
+            loggedDrops.retainAll(drops); // every candidate was looked at: forget the ones that are gone
         }
         if (sent > 0) {
             log.info("Sent {} Telegram alert(s)", sent);

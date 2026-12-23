@@ -13,9 +13,9 @@ Spring Boot startup
   ├─ scheduled detail-page batches
   │    └─ SkelbiuClient → SkelbiuDetailParser → ListingRepository
   └─ scheduled alert checks
-       └─ AlertRepository → AlertRules → AlertMessage → TelegramClient
+       └─ AlertRepository → AlertRules (PreFilter) → AlertMessage → TelegramClient
 
-Optional analysis flow (not part of the scheduled alert path):
+Optional report over all active listings (uses the same rules as the alerts):
   active listing rows → EvalRepository → BikeAttributesExtractor → PreFilter
   → optional read-only PreFilterReport
 ```
@@ -64,10 +64,11 @@ Spring scheduling is enabled by `BikeMonitorApplication`. Liquibase applies the 
 | Class | Responsibility and methods |
 |---|---|
 | `AlertScheduler` | Runs `AlertService.run()` on the configured fixed-delay schedule. `alerts()` catches and logs failures so scheduling continues. |
-| `AlertService` | Alert orchestration. `run()` checks enablement and Telegram configuration, loads recent new-listing and price-drop candidates, applies rules and detail waiting, sends messages, and records successful notifications. |
+| `AlertService` | Alert orchestration. `run()` loads recent new-listing and price-drop candidates, sends the ones the rules accept, records them, and logs each dropped one once with its reason. A bike that is both new and cheaper gets one message. |
 | `AlertRepository` | Reads alert candidates and records sent notifications. `newListings(categories, cutoff)` selects recent active, not-yet-notified rows. `priceDrops(categories, cutoff, percent)` compares the latest two non-null prices and selects qualifying drops. `recordSent(candidate, now)` inserts a notification. Private `map` maps SQL rows; `parseParams` decodes JSON parameters and falls back to an empty list on malformed JSON. Nested `Candidate` is the alert projection. |
-| `AlertRules` | Applies Telegram alert filters. `matches(candidate)` evaluates max price, known frame-size bounds, required keywords, and excluded keywords. `mustWaitForDetails(candidate)` delays text-filtered alerts while configured detail fetching is pending. `frameCm(candidate)` extracts a frame-size number from parameters. Private `haystack` and `lower` construct normalized searchable text. |
-| `AlertMessage` | Package-private Telegram HTML formatter. `format(candidate, frameCm)` renders the event, link, price/drop, city, frame, and params. `money` formats prices; `escape` HTML-escapes scraped strings. |
+| `AlertRules` | `decide(candidate)` returns SEND, REVIEW, DROP (with a reason) or WAIT. It waits for the description, runs `PreFilter` with the buyer profile, then applies the optional `telegram.*` filters. |
+| `AlertMessage` | Package-private Telegram HTML formatter. `format(candidate, decision, riderHeightCm)` renders the verdict, link, price/drop, city, size, mentioned damage, and for unclear listings what is missing plus a question for the seller. |
+| `ReviewNotes` | Turns unclear checks into notes for the buyer (Russian) and questions for the seller (Lithuanian). |
 
 ### `telegram` — Telegram transport and optional smoke message
 
@@ -153,7 +154,7 @@ Runtime configuration is in [application.properties](src/main/resources/applicat
 |---|---|---|
 | High | `crawl/CrawlService.crawlCategory`, `skelbiu/SkelbiuParser.parse` | A site markup change can make the parser return zero cards. In a full crawl, zero cards currently looks like reaching the end; removal has a 30% guard, but a small category or a partial selector failure can still mark records removed. Add a page-level sanity signal (e.g. distinguish a valid empty result from missing/changed page structure), and permit removal only after explicit pagination/end evidence plus minimum coverage. |
 | High | `alert/AlertService.run`, `alert/AlertRepository` | Both candidate queries load all matching rows before `maxPerRun` is enforced in memory. A backlog can consume memory and cause repeated full scans. Push a bounded, deterministic candidate limit into SQL and/or page candidates, while keeping the send cap. Consider prioritizing events explicitly because new listings are appended before drops. |
-| High | `eval.*` integration | Extraction and pre-filtering are not part of live crawling or Telegram decisions. Only the optional report exercises them. This is a useful experimental subsystem, but its results currently do not affect alerts; document this clearly until a persistence/decision flow is deliberately added. |
+| Done | `eval.*` integration | The pre-filter decides which alerts are sent (`AlertRules.decide`). Results are not persisted; dropped alerts are only logged. |
 | Medium | `listing/ListingRepository.upsert` | The select-then-insert sequence relies on a process-local lock. Multiple app instances can race and hit the unique `external_id` constraint. If multi-instance operation is expected, use PostgreSQL `INSERT ... ON CONFLICT` with atomic price-change handling or a transaction/locking strategy. |
 | Medium | `crawl/CrawlLock` | Extending `ReentrantLock` exposes its full lock API as a Spring bean and only coordinates one JVM. Prefer composition behind a small `tryAcquire`/release interface; use a database/advisory lock if deployments can overlap. |
 | Medium | `eval/attribute/BikeAttributes` | Public mutable fields and mutable lists make it possible for downstream code to alter extracted facts, contradicting the read-only contract. Use an immutable record/value object with a builder or a package-private mutable accumulator converted at the extraction boundary. |
@@ -224,4 +225,4 @@ These are examples, not a requirement to rename everything mechanically. Preserv
 
 ## 6. Current scope limits
 
-The project currently implements collection, price history, basic Telegram filtering, and a rule-based experimental pre-filter. It does not yet implement the proposed AI extraction/scoring/evaluation pipeline, persistent evaluation results, model benchmarking, or image analysis. The pre-filter report is diagnostic and read-only; it is not an automatic recommendation engine.
+The project currently implements collection, price history, basic Telegram filtering, and a rule-based experimental pre-filter. It does not yet implement the proposed AI extraction/scoring/evaluation pipeline, persistent evaluation results, model benchmarking, or image analysis. The pre-filter decides which Telegram alerts are sent; its report is diagnostic and read-only.

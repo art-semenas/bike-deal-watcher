@@ -1,0 +1,65 @@
+package dev.bikemonitor.alert;
+
+import dev.bikemonitor.eval.attribute.BikeAttributes;
+import dev.bikemonitor.eval.attribute.BrakeType;
+import dev.bikemonitor.eval.prefilter.CheckStatus;
+import dev.bikemonitor.eval.prefilter.PreFilterResult;
+
+import java.util.List;
+import java.util.Objects;
+
+/** What is unclear about a listing: a note for the buyer (Russian) and a question for the seller (Lithuanian). */
+final class ReviewNotes {
+
+    /** question is null when there is nothing useful to ask. */
+    record Note(String text, String question) {
+    }
+
+    private ReviewNotes() {
+    }
+
+    static List<Note> unclear(PreFilterResult r, int riderHeightCm) {
+        return r.checks().stream()
+                .filter(c -> c.status() == CheckStatus.UNKNOWN)
+                .map(c -> note(c, r.attributes(), riderHeightCm))
+                .toList();
+    }
+
+    /** Damage the seller mentions. It is not a reason to drop the bike, but the buyer should see it. */
+    static List<String> damage(PreFilterResult r) {
+        return r.warnings().stream().map(w -> switch (w) {
+            case "FALL_MENTIONED" -> "в описании упомянуто падение";
+            case "DENT_MENTIONED" -> "в описании упомянута вмятина";
+            case "CRACK_MENTIONED" -> "в описании упомянута трещина";
+            default -> null;
+        }).filter(Objects::nonNull).toList();
+    }
+
+    private static Note note(PreFilterResult.Check c, BikeAttributes a, int height) {
+        String seen = c.evidence() == null ? "" : " («" + c.evidence().strip() + "»)";
+        String fits = "Ar dviratis tiktų " + height + " cm ūgio žmogui?";
+        return switch (c.reasonCode()) {
+            case "PRICE_MISSING" -> new Note("цена не указана", "Kokia dviračio kaina?");
+            case "PRICE_CURRENCY_NOT_EUR" -> new Note("цена не в евро" + seen, "Kokia kaina eurais?");
+            case "TYPE_UNCLEAR" -> new Note("неясно, gravel ли это", "Ar tai gravel dviratis?");
+            case "SIZE_UNKNOWN" -> new Note("размер рамы не указан", "Koks rėmo dydis ir kokiam ūgiui jis tinka?");
+            case "SIZE_CONFLICT" -> new Note("данные о размере рамы расходятся" + seen,
+                    "Koks tikslus rėmo dydis? " + fits);
+            case "SIZE_LETTER_ONLY", "SIZE_LISTING_RANGE", "SIZE_BRAND_CHART", "SIZE_CM_ESTIMATE" ->
+                    new Note("неясно, подойдёт ли размер на рост " + height + " см" + seen, fits);
+            case "BRAKES_UNKNOWN" -> new Note("тип тормозов не указан",
+                    "Kokie stabdžiai: hidrauliniai diskiniai, mechaniniai diskiniai ar ratlankiniai?");
+            case "BRAKES_DISC_TYPE_UNKNOWN" -> new Note("дисковые тормоза, но неясно, гидравлика или механика" + seen,
+                    "Ar diskiniai stabdžiai hidrauliniai, ar mechaniniai?");
+            case "BRAKES_CONFLICT" -> new Note("данные о тормозах расходятся" + seen,
+                    "Ar diskiniai stabdžiai hidrauliniai, ar mechaniniai?");
+            case "BRAKES_MECHANICAL" -> new Note("тормоза механические" + seen,
+                    a.brakes.value() == BrakeType.MECHANICAL ? "Ar stabdžiai diskiniai, ar ratlankiniai?" : null);
+            case "WHEELS_UNKNOWN" -> new Note("размер колёс не указан", "Koks ratų dydis?");
+            case "WHEELS_29_NEEDS_CHECK", "WHEELS_CONFLICT", "WHEELS_KIDS_SIZE_CONFLICT", "WHEELS_NEED_CHECK" ->
+                    new Note("размер колёс нужно уточнить" + seen, "Koks tikslus ratų dydis ir padangų plotis?");
+            case "CONDITION_UNKNOWN" -> new Note("состояние не указано", "Kokia dviračio būklė, ar yra defektų?");
+            default -> new Note(c.name() + ": " + c.reasonCode() + seen, null);
+        };
+    }
+}

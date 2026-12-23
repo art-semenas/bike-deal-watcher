@@ -5,6 +5,7 @@ import dev.bikemonitor.alert.AlertRepository;
 import dev.bikemonitor.eval.attribute.ListingInput;
 import dev.bikemonitor.eval.prefilter.EvalRepository;
 import dev.bikemonitor.listing.Listing;
+import dev.bikemonitor.listing.ListingDetails;
 import dev.bikemonitor.listing.ListingRepository;
 import dev.bikemonitor.skelbiu.BlockedException;
 import dev.bikemonitor.skelbiu.PageGoneException;
@@ -27,6 +28,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -145,6 +147,26 @@ class CrawlDatabaseTest {
         assertEquals(0, new BigDecimal("700").compareTo(drops.get(0).oldPrice()));
         alerts.recordSent(drops.get(0), now);
         assertTrue(alerts.priceDrops(List.of(GRAVEL), now.minusHours(1), 5).isEmpty());
+    }
+
+    @Test
+    void alertCandidateCarriesTheParameterTable() {
+        save(1, "700", GRAVEL, now);
+        AlertRepository alerts = new AlertRepository(jdbc, mapper);
+        assertFalse(alerts.newListings(List.of(GRAVEL), now.minusHours(1)).get(0).detailsReady());
+
+        long id = listings.findPendingDetails(List.of(GRAVEL), 1).get(0).id();
+        listings.saveDetails(id, new ListingDetails("text", Map.of("Stabdžių tipas", "Hidrauliniai")), now);
+        AlertRepository.Candidate c = alerts.newListings(List.of(GRAVEL), now.minusHours(1)).get(0);
+        assertTrue(c.detailsReady());
+        assertEquals("Hidrauliniai", c.details().get("Stabdžių tipas"));
+
+        save(2, "700", GRAVEL, now.plusSeconds(1));
+        long failed = listings.findPendingDetails(List.of(GRAVEL), 1).get(0).id();
+        for (int i = 0; i < 3; i++) {
+            listings.markDetailsFailed(failed);
+        }
+        assertTrue(alerts.newListings(List.of(GRAVEL), now.minusHours(1)).get(1).detailsReady());
     }
 
     // --- catch-up sweep

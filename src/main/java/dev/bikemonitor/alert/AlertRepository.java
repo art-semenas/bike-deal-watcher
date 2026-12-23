@@ -12,11 +12,15 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 
 @Repository
 public class AlertRepository {
 
-    /** kind is "new" or "price_drop"; oldPrice is set only for price drops. */
+    /**
+     * kind is "new" or "price_drop"; oldPrice is set only for price drops.
+     * detailsReady: the listing page was read, or reading it failed for good, so there is nothing to wait for.
+     */
     public record Candidate(
             long id,
             String kind,
@@ -29,14 +33,15 @@ public class AlertRepository {
             List<String> params,
             String description,
             List<String> categories,
-            boolean detailsFetched) {
+            boolean detailsReady,
+            Map<String, String> details) {
     }
 
     private static final String NEW_SQL = """
             SELECT l.id, 'new' AS kind, l.url, l.title, l.price, CAST(NULL AS numeric) AS old_price,
-                   l.currency, l.city, CAST(l.params AS text) AS params, l.description,
+                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, CAST(l.details AS text) AS details,
                    (SELECT string_agg(lc.category, ',') FROM listing_category lc WHERE lc.listing_id = l.id) AS categories,
-                   (l.details_fetched_at IS NOT NULL) AS details_fetched
+                   (l.details_fetched_at IS NOT NULL OR l.details_attempts >= 3) AS details_ready
               FROM listing l
              WHERE l.status = 'active'
                AND EXISTS (SELECT 1 FROM listing_category lc WHERE lc.listing_id = l.id AND lc.category IN (:cats))
@@ -53,9 +58,9 @@ public class AlertRepository {
                  WHERE price IS NOT NULL
             )
             SELECT l.id, 'price_drop' AS kind, l.url, l.title, cur.price AS price, prev.price AS old_price,
-                   l.currency, l.city, CAST(l.params AS text) AS params, l.description,
+                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, CAST(l.details AS text) AS details,
                    (SELECT string_agg(lc.category, ',') FROM listing_category lc WHERE lc.listing_id = l.id) AS categories,
-                   (l.details_fetched_at IS NOT NULL) AS details_fetched
+                   (l.details_fetched_at IS NOT NULL OR l.details_attempts >= 3) AS details_ready
               FROM listing l
               JOIN ranked cur  ON cur.listing_id = l.id AND cur.rn = 1
               JOIN ranked prev ON prev.listing_id = l.id AND prev.rn = 2
@@ -121,7 +126,19 @@ public class AlertRepository {
                 parseParams(rs.getString("params")),
                 rs.getString("description"),
                 List.of(rs.getString("categories").split(",")),
-                rs.getBoolean("details_fetched"));
+                rs.getBoolean("details_ready"),
+                parseDetails(rs.getString("details")));
+    }
+
+    private Map<String, String> parseDetails(String json) {
+        if (json == null) {
+            return Map.of();
+        }
+        try {
+            return mapper.readValue(json, new TypeReference<Map<String, String>>() { });
+        } catch (JsonProcessingException e) {
+            return Map.of();
+        }
     }
 
     private List<String> parseParams(String json) {

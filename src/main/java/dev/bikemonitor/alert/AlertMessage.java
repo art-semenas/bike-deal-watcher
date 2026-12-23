@@ -1,8 +1,13 @@
 package dev.bikemonitor.alert;
 
+import dev.bikemonitor.eval.attribute.BikeAttributes;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.OptionalInt;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 /** Builds the Telegram message (HTML mode). Everything that comes from the site is escaped. */
 final class AlertMessage {
@@ -10,9 +15,10 @@ final class AlertMessage {
     private AlertMessage() {
     }
 
-    static String format(AlertRepository.Candidate c, OptionalInt frameCm) {
+    static String format(AlertRepository.Candidate c, AlertRules.Decision decision, int riderHeightCm) {
         StringBuilder sb = new StringBuilder();
-        sb.append("price_drop".equals(c.kind()) ? "📉 Цена снизилась" : "🆕 Новое объявление").append('\n');
+        sb.append(decision.outcome() == AlertRules.Outcome.REVIEW ? "❓ Нужно уточнить" : "✅ Подходит").append(" · ")
+                .append("price_drop".equals(c.kind()) ? "📉 цена снизилась" : "🆕 новое объявление").append('\n');
         sb.append("<a href=\"").append(escape(c.url())).append("\">").append(escape(c.title())).append("</a>\n");
 
         if ("price_drop".equals(c.kind()) && c.oldPrice() != null && c.price() != null) {
@@ -29,11 +35,41 @@ final class AlertMessage {
         }
         sb.append('\n');
 
-        sb.append(frameCm.isPresent() ? "рама " + frameCm.getAsInt() + " cm" : "размер рамы не указан");
-        if (!c.params().isEmpty()) {
-            sb.append('\n').append(escape(String.join(", ", c.params())));
+        sb.append(size(decision.result().attributes()));
+        // the size is shown above; the list card can still have an old one after the seller edits the listing
+        List<String> params = c.params().stream().filter(p -> !p.startsWith("Rėmo dydis")).toList();
+        if (!params.isEmpty()) {
+            sb.append('\n').append(escape(String.join(", ", params)));
+        }
+        for (String damage : ReviewNotes.damage(decision.result())) {
+            sb.append("\n⚠️ ").append(damage);
+        }
+
+        List<ReviewNotes.Note> notes = ReviewNotes.unclear(decision.result(), riderHeightCm);
+        if (!notes.isEmpty()) {
+            sb.append("\n\nНеясно:");
+            notes.forEach(n -> sb.append("\n• ").append(escape(n.text())));
+        }
+        List<String> questions = notes.stream().map(ReviewNotes.Note::question).filter(Objects::nonNull).toList();
+        if (!questions.isEmpty()) {
+            // <code>: one tap in Telegram copies the whole text
+            sb.append("\n\nВопрос продавцу:\n<code>Sveiki! ").append(escape(String.join(" ", questions))).append("</code>");
         }
         return sb.toString();
+    }
+
+    private static String size(BikeAttributes a) {
+        List<String> parts = new ArrayList<>();
+        if (a.frameSizeCm.known()) {
+            parts.add(a.frameSizeCm.value() + " cm");
+        }
+        if (a.sizeLabel.known()) {
+            parts.add(a.sizeLabel.value().toUpperCase(Locale.ROOT));
+        }
+        if (a.riderHeight.known()) {
+            parts.add("на рост " + a.riderHeight.value().minCm() + "–" + a.riderHeight.value().maxCm() + " cm");
+        }
+        return parts.isEmpty() ? "размер рамы не указан" : "рама " + escape(String.join(", ", parts));
     }
 
     private static String money(BigDecimal value, String currency) {

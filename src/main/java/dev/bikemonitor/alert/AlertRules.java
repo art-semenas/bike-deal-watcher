@@ -1,6 +1,10 @@
 package dev.bikemonitor.alert;
 
 import dev.bikemonitor.crawl.CrawlProperties;
+import dev.bikemonitor.eval.attribute.ListingInput;
+import dev.bikemonitor.eval.prefilter.CheckStatus;
+import dev.bikemonitor.eval.prefilter.PreFilter;
+import dev.bikemonitor.eval.prefilter.PreFilterResult;
 import dev.bikemonitor.telegram.TelegramProperties;
 import org.springframework.stereotype.Component;
 
@@ -9,7 +13,9 @@ import java.util.Locale;
 import java.util.OptionalInt;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
+/** Decides what happens to an alert candidate: the buyer profile (buyer.*) first, then the telegram.* filters. */
 @Component
 public class AlertRules {
 
@@ -17,13 +23,56 @@ public class AlertRules {
 
     private final TelegramProperties props;
     private final CrawlProperties crawlProps;
+    private final PreFilter preFilter;
 
-    public AlertRules(TelegramProperties props, CrawlProperties crawlProps) {
+    public AlertRules(TelegramProperties props, CrawlProperties crawlProps, PreFilter preFilter) {
         this.props = props;
         this.crawlProps = crawlProps;
+        this.preFilter = preFilter;
     }
 
-    public boolean matches(AlertRepository.Candidate c) {
+    /** SEND: fits the buyer profile. REVIEW: nothing speaks against it, but something is unclear. */
+    public enum Outcome { SEND, REVIEW, DROP, WAIT }
+
+    /** result is null for WAIT; reason is set only for DROP. */
+    public record Decision(Outcome outcome, PreFilterResult result, String reason) {
+    }
+
+    public Decision decide(AlertRepository.Candidate c) {
+        if (mustWaitForDetails(c)) {
+            return new Decision(Outcome.WAIT, null, null);
+        }
+        PreFilterResult result = preFilter.evaluate(toInput(c));
+        if (result.overall() == CheckStatus.FAIL) {
+            String reason = result.checks().stream()
+                    .filter(check -> check.status() == CheckStatus.FAIL)
+                    .map(check -> check.reasonCode() + (check.evidence() == null ? "" : " (" + check.evidence() + ")"))
+                    .collect(Collectors.joining(", "));
+            return new Decision(Outcome.DROP, result, reason);
+        }
+        if (!matchesTelegramFilters(c)) {
+            return new Decision(Outcome.DROP, result, "TELEGRAM_FILTER");
+        }
+        return new Decision(result.overall() == CheckStatus.PASS ? Outcome.SEND : Outcome.REVIEW, result, null);
+    }
+
+    /**
+     * Most facts are in the description, which arrives a few minutes after the listing itself.
+     * Until then the alert waits (it is dropped silently once the listing is older than max-age).
+     */
+    private boolean mustWaitForDetails(AlertRepository.Candidate c) {
+        return !c.detailsReady() && c.categories().stream().anyMatch(crawlProps.detailsCategories()::contains);
+    }
+
+    private ListingInput toInput(AlertRepository.Candidate c) {
+        // a listing can be in several categories: use the first one alerts are configured for
+        String category = props.categories().stream().filter(c.categories()::contains).findFirst().orElse(null);
+        return new ListingInput(c.id(), c.url(), c.title(), c.description(), c.price(), c.currency(), c.city(),
+                category, c.params(), c.details());
+    }
+
+    /** Optional extra filters telegram.*, on top of the buyer profile. */
+    private boolean matchesTelegramFilters(AlertRepository.Candidate c) {
         if (props.maxPrice() != null && c.price() != null && c.price().compareTo(props.maxPrice()) > 0) {
             return false;
         }
@@ -45,16 +94,7 @@ public class AlertRules {
         return props.excludeKeywords().stream().noneMatch(k -> text.contains(lower(k)));
     }
 
-    /**
-     * Keyword filters look at the description, which arrives a little after the listing itself.
-     * Until then the alert waits (it is dropped silently once the listing is older than max-age).
-     */
-    public boolean mustWaitForDetails(AlertRepository.Candidate c) {
-        boolean usesText = !props.keywords().isEmpty() || !props.excludeKeywords().isEmpty();
-        return usesText && !c.detailsFetched() && c.categories().stream().anyMatch(crawlProps.detailsCategories()::contains);
-    }
-
-    public static OptionalInt frameCm(AlertRepository.Candidate c) {
+    private static OptionalInt frameCm(AlertRepository.Candidate c) {
         List<String> params = c.params();
         for (String p : params) {
             Matcher m = FRAME.matcher(p);

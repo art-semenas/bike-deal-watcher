@@ -1,0 +1,119 @@
+package dev.bikemonitor.alert;
+
+import dev.bikemonitor.crawl.CrawlProperties;
+import dev.bikemonitor.eval.prefilter.BuyerProperties;
+import dev.bikemonitor.eval.prefilter.MechanicalDiscPolicy;
+import dev.bikemonitor.eval.prefilter.PreFilter;
+import dev.bikemonitor.telegram.TelegramClient;
+import dev.bikemonitor.telegram.TelegramProperties;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(OutputCaptureExtension.class)
+class AlertServiceTest {
+
+    private static final String GRAVEL = "gravel-krosiniai-dviraciai";
+    private static final String GOOD = "Hidrauliniai diskiniai stabdžiai, 700c ratai, tinka 175-185 cm ūgiui, puikios būklės";
+
+    private final AlertRepository repository = mock(AlertRepository.class);
+    private final TelegramClient telegram = mock(TelegramClient.class);
+    private AlertService service;
+
+    @BeforeEach
+    void setUp() {
+        TelegramProperties tp = new TelegramProperties(true, "t", "c", List.of(GRAVEL), null, null, null,
+                List.of(), List.of(), Duration.ofHours(24), 5, 10);
+        CrawlProperties cp = new CrawlProperties(2, 10, 200, 8000, List.of(), List.of(GRAVEL), 50,
+                Duration.ofHours(24), 20, Duration.ofDays(3));
+        BuyerProperties buyer = new BuyerProperties(180, 3, new BigDecimal("300"), new BigDecimal("600"),
+                new BigDecimal("800"), MechanicalDiscPolicy.REJECT, List.of(GRAVEL));
+        service = new AlertService(repository, new AlertRules(tp, cp, new PreFilter(buyer.toProfile())), telegram,
+                tp, buyer);
+        when(telegram.isConfigured()).thenReturn(true);
+    }
+
+    private static AlertRepository.Candidate bike(long id, String kind, String description, boolean ready) {
+        return new AlertRepository.Candidate(id, kind, "https://x/" + id, "Bike <" + id + ">", new BigDecimal("700"),
+                "price_drop".equals(kind) ? new BigDecimal("1000") : null, "EUR", "Vilnius", List.of("Naudotas"), description,
+                List.of(GRAVEL), ready, Map.of());
+    }
+
+    @Test
+    void sendsMatchesAndUnclearAndOnlyLogsTheRest(CapturedOutput output) throws Exception {
+        var match = bike(1, "new", GOOD, true);
+        var unclear = bike(2, "new", "700c ratai, L dydis, puikios būklės. Buvo įbrėžimų", true);
+        var mechanical = bike(3, "new", GOOD.replace("Hidrauliniai", "Mechaniniai"), true);
+        var waiting = bike(4, "new", null, false);
+        var badDrop = bike(5, "price_drop", GOOD.replace("Hidrauliniai", "Mechaniniai"), true);
+        when(repository.newListings(any(), any())).thenReturn(List.of(match, unclear, mechanical, waiting));
+        when(repository.priceDrops(any(), any(), anyInt())).thenReturn(List.of(badDrop));
+
+        service.run();
+
+        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+        verify(telegram, times(2)).sendMessage(sent.capture());
+        String good = sent.getAllValues().get(0);
+        assertTrue(good.startsWith("✅ Подходит") && good.contains("Bike &lt;1&gt;"), good);
+        assertFalse(good.contains("Неясно") || good.contains("<code>"), good);
+        String review = sent.getAllValues().get(1);
+        assertTrue(review.startsWith("❓ Нужно уточнить"), review);
+        assertTrue(review.contains("тип тормозов не указан"), review);
+        assertTrue(review.contains("<code>Sveiki! ") && review.contains("Kokie stabdžiai"), review);
+        assertTrue(review.contains("Ar dviratis tiktų 180 cm ūgio žmogui?"), review);
+
+        verify(repository).recordSent(eq(match), any());
+        verify(repository).recordSent(eq(unclear), any());
+        verify(repository, never()).recordSent(eq(mechanical), any());
+        verify(repository, never()).recordSent(eq(waiting), any());
+        verify(repository, never()).recordSent(eq(badDrop), any());
+
+        service.run(); // the same drops are not logged again
+        assertEquals(3, output.getAll().split("No alert \\(", -1).length);
+        assertTrue(output.getAll().contains("No alert (new): BRAKES_MECHANICAL"));
+    }
+
+    @Test
+    void newBikeWithPriceDropIsAnnouncedOnce() throws Exception {
+        var drop = bike(1, "price_drop", GOOD, true);
+        var fresh = bike(1, "new", GOOD, true);
+        when(repository.priceDrops(any(), any(), anyInt())).thenReturn(List.of(drop));
+        when(repository.newListings(any(), any())).thenReturn(List.of(fresh));
+
+        service.run();
+
+        verify(telegram, times(1)).sendMessage(any());
+        verify(repository).recordSent(eq(drop), any());
+        verify(repository).recordSent(eq(fresh), any());
+    }
+
+    @Test
+    void failedSendIsNotRecorded() throws Exception {
+        when(repository.newListings(any(), any())).thenReturn(List.of(bike(1, "new", GOOD, true)));
+        doThrow(new IOException("down")).when(telegram).sendMessage(any());
+        service.run();
+        verify(repository, never()).recordSent(any(), any());
+    }
+}
