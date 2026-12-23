@@ -86,7 +86,7 @@ Under `src/main/java/dev/bikemonitor/`:
 - In the gravel category, unknown or 29″ wheels alone do not make an ad unclear.
 - An ad for several bikes is unclear: do not judge size, brakes or wheels from it.
 - Gravel bikes filed in other categories are found by title or model (`GravelBikes`). Their `category` in the rules is null.
-- Frame size depends on brand and rider height. The same letter means different sizes. `FrameSizeCatalog` can hold several charts for one size; the size is rejected only if all of them reject it. A new brand also needs an entry in `BrandCatalog`. Never invent a chart: without one the size stays unclear.
+- Frame size depends on brand and rider height. The same letter means different sizes. The charts are in `src/main/resources/frame-sizes.csv`, one line per size and chart, always with a source. One size can have several charts; it is rejected only if all of them reject it. A new brand also needs an entry in `BrandCatalog`. Never invent a chart: without one the size stays unclear. A mistake in the file stops the start of the app and names the line.
 - `OtherModels` lists only models that are never gravel bikes. When in doubt, leave a model out.
 - An ad is marked removed only when its own page says so, not because a sweep missed it.
 - Read ads literally: sellers mention other bikes, replaced parts and tyre mileage in descriptions. "Mechaninės" and "mechaninis" are about the gears, "mechaniniai" about the brakes.

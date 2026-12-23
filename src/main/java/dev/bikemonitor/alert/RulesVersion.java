@@ -1,5 +1,6 @@
 package dev.bikemonitor.alert;
 
+import dev.bikemonitor.eval.component.FrameSizeCatalog;
 import dev.bikemonitor.eval.prefilter.BuyerProperties;
 import dev.bikemonitor.eval.score.ScoreProperties;
 import dev.bikemonitor.telegram.TelegramProperties;
@@ -12,12 +13,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
 /**
  * Tells one set of rules from another without a number that somebody has to remember to raise: a hash of the compiled
- * rule classes and of the settings they use.
+ * rule classes, of the settings they use and of the frame size charts. Creating it also reads the charts, so a mistake
+ * in their file shows at the start of the app and not at the first ad.
  */
 @Component
 public class RulesVersion {
@@ -33,7 +36,7 @@ public class RulesVersion {
                 + ", maxPrice=" + telegram.maxPrice() + ", frameMinCm=" + telegram.frameMinCm()
                 + ", frameMaxCm=" + telegram.frameMaxCm() + ", keywords=" + telegram.keywords()
                 + ", excludeKeywords=" + telegram.excludeKeywords() + "]";
-        this.hash = hash(settings);
+        this.hash = hash(settings, FrameSizeCatalog.all());
     }
 
     public String settings() {
@@ -44,7 +47,7 @@ public class RulesVersion {
         return hash;
     }
 
-    private static String hash(String settings) throws IOException {
+    static String hash(String settings, List<FrameSizeCatalog.Size> charts) throws IOException {
         Map<String, Resource> classes = new TreeMap<>();
         PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
         for (String pattern : new String[]{"eval/**/*.class", "alert/AlertRules*.class"}) {
@@ -56,6 +59,7 @@ public class RulesVersion {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             digest.update(settings.getBytes(StandardCharsets.UTF_8));
+            digest.update(charts.toString().getBytes(StandardCharsets.UTF_8));
             for (Map.Entry<String, Resource> e : classes.entrySet()) {
                 digest.update(e.getKey().getBytes(StandardCharsets.UTF_8));
                 digest.update(e.getValue().getContentAsByteArray());
