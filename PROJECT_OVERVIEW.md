@@ -67,7 +67,7 @@ Spring scheduling is enabled by `BikeMonitorApplication`. Liquibase applies the 
 | `AlertService` | Alert orchestration. `run()` loads recent new-listing and price-drop candidates, sends the ones the rules accept, records them, and logs each dropped one once with its reason. A bike that is both new and cheaper gets one message. |
 | `AlertRepository` | Reads alert candidates and records sent notifications. `newListings(categories, cutoff)` selects recent active, not-yet-notified rows. `priceDrops(categories, cutoff, percent)` compares the latest two non-null prices and selects qualifying drops. `claim`, `delivered` and `release` record an alert around sending it; `recordSent(candidate, now)` records the daily list. Private `map` maps SQL rows; `parseParams` decodes JSON parameters and falls back to an empty list on malformed JSON. Nested `Candidate` is the alert projection. |
 | `AlertRules` | `decide(candidate)` returns SEND, REVIEW, DROP (with a reason) or WAIT. It waits for the description, runs `PreFilter` with the buyer profile, then applies the optional `telegram.*` filters. |
-| `AlertMessage` | Package-private Telegram HTML formatter. `format(candidate, decision, riderHeightCm)` renders the verdict, link, price/drop, city, size, mentioned damage, and for unclear listings what is missing plus a question for the seller. |
+| `AlertMessage` | Package-private Telegram HTML formatter. `format(candidate, decision, riderHeightCm)` renders the verdict, link, price/drop, city, equipment (`EquipmentNote`), size, mentioned damage, and for unclear listings what is missing plus a question for the seller. |
 | `ReviewNotes` | Turns unclear checks into notes for the buyer (Russian) and questions for the seller (Lithuanian). |
 | `ViewingNotes` | The "Проверить" section: missing year, mileage or documents, signs of age and wear, changed parts, price history, with questions for the seller. It never changes the verdict. The facts are read from the ad by `eval.attribute.UsageFacts`. |
 
@@ -146,7 +146,7 @@ Runtime configuration is in [application.properties](src/main/resources/applicat
 
 - `MarketPrices.load()` reads all gravel listings with a price, sold ones included, and builds a `Market`. `AlertService` does this once per run, only when there is something to send.
 - `Market.compare(input, result)` returns the median asking price of at least 5 similar bikes: the same model family (`ModelCatalog.family`) with a component level at most one step away, otherwise the same exact component level. Frame materials and new and used bikes are never mixed. Several-bike, wanted, frameset, shop and electric ads are left out, and so are reposts.
-- `PriceNote` writes the line in the alert. A price at least 45% below similar bikes adds a warning to "Проверить". The comparison never changes the verdict.
+- `PriceNote` writes the line in the alert. When the bikes were matched by component level, it lists the usual groupsets of that level ("с оборудованием похожего уровня: CUES, Tiagra, GRX 400, SRAM Apex"). The groupset of the bike itself is in its own line, written by `EquipmentNote` ("⚙️ Shimano CUES 2x10"); an inferred model is marked "вероятно", several groupsets are all named, the most mentioned first. A price at least 45% below similar bikes adds a warning to "Проверить". The comparison never changes the verdict.
 - Limits: these are asking prices, and age is not considered because most ads do not state the year. A comparison by component level is rough, so the message says "примерно".
 
 ### Score (`eval.score`)

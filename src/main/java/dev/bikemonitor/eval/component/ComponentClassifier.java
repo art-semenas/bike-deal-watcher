@@ -4,7 +4,9 @@ import dev.bikemonitor.eval.text.NormalizedText;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -113,9 +115,11 @@ public final class ComponentClassifier {
         Integer max = null;
         boolean mixed = false;
         boolean partial = false;
+        Map<String, Integer> mentions = new LinkedHashMap<>();
         List<String> evidence = new ArrayList<>();
 
         for (Found f : found) {
+            mentions.merge(f.entry.brand + " " + f.entry.series, 1, Integer::sum);
             Integer lo = f.entry.level != null ? f.entry.level : seriesMin(f.entry.series);
             Integer hi = f.entry.level != null ? f.entry.level : seriesMax(f.entry.series);
             if (lo != null) {
@@ -136,7 +140,10 @@ public final class ComponentClassifier {
         if (mixed) {
             model = null;
         }
-        return new GroupsetInfo(brand, series, model, min, max, false, mixed, partial, evidence);
+        // a stable sort: groupsets mentioned equally often stay in the order of the text
+        List<String> mentioned = mentions.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).map(Map.Entry::getKey).toList();
+        return new GroupsetInfo(brand, series, model, min, max, false, mixed, partial, mentioned, evidence);
     }
 
     /**
@@ -151,10 +158,12 @@ public final class ComponentClassifier {
             return g;
         }
         if (dt.speeds() == 10) {
-            return new GroupsetInfo(g.brand(), g.series(), "GRX RX400", 1, 1, true, false, g.partial(), g.evidence());
+            return new GroupsetInfo(g.brand(), g.series(), "GRX RX400", 1, 1, true, false, g.partial(),
+                    g.mentioned(), g.evidence());
         }
         if (dt.speeds() == 12) {
-            return new GroupsetInfo(g.brand(), g.series(), null, 2, 3, true, false, g.partial(), g.evidence());
+            return new GroupsetInfo(g.brand(), g.series(), null, 2, 3, true, false, g.partial(),
+                    g.mentioned(), g.evidence());
         }
         return g;
     }

@@ -12,8 +12,9 @@ final class PriceNote {
     }
 
     static String text(PriceComparison p) {
-        return verdict(p) + ": обычно просят " + p.median().toPlainString() + " € (" + p.count() + " " + ads(p.count()) + ", "
-                + (p.model() == null ? "оборудование уровня " + level(p.level()) : p.model()) + ", " + material(p.material()) + ")";
+        return verdict(p) + ": обычно просят " + p.median().toPlainString() + " € (" + p.count() + " " + ads(p.count())
+                + (p.model() == null ? " с оборудованием похожего уровня: " + level(p.level()) + "; " : ", " + p.model() + ", ")
+                + material(p.material()) + ")";
     }
 
     static String verdict(PriceComparison p) {
@@ -35,14 +36,14 @@ final class PriceNote {
         return n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "объявления" : "объявлений";
     }
 
-    /** Levels of ComponentClassifier. */
+    /** The most common groupsets of each level of ComponentClassifier. */
     private static String level(int level) {
         return switch (level) {
-            case 0 -> "Claris/Sora";
-            case 1 -> "Tiagra/GRX 400";
-            case 2 -> "105/GRX 600";
-            case 3 -> "Ultegra/GRX 820";
-            default -> "Dura-Ace/GRX Di2";
+            case 0 -> "Claris, Sora";
+            case 1 -> "CUES, Tiagra, GRX 400, SRAM Apex";
+            case 2 -> "105, GRX 600, SRAM Rival";
+            case 3 -> "Ultegra, GRX 820, SRAM Force";
+            default -> "Dura-Ace, GRX Di2, SRAM Red";
         };
     }
 

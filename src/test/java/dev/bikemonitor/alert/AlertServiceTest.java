@@ -212,6 +212,27 @@ class AlertServiceTest {
     }
 
     @Test
+    void namesTheEquipmentOfTheAd() throws Exception {
+        var canyon = new AlertRepository.Candidate(1, "new", "https://x/1", "Canyon Endurace Allroad 2025",
+                new BigDecimal("750"), null, "EUR", "Kėdainių r.", List.of("Naudotas"),
+                "Parduodamas gravel dviratis. " + GOOD + ". Shimano CUES pavaru sistema 2x10.", List.of(GRAVEL), true,
+                Map.of("Pavarų skaičius", "20"), null, null);
+        var several = new AlertRepository.Candidate(2, "new", "https://x/2", "Cube Nuroad graveliai L ir XL",
+                new BigDecimal("700"), null, "EUR", "Vilnius", List.of("Naudotas"), "Shimano Claris pavaros. " + GOOD,
+                List.of(GRAVEL), true, Map.of(), null, null);
+        when(repository.newListings(any(), any())).thenReturn(List.of(canyon, several));
+
+        service.run();
+
+        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+        verify(telegram, times(2)).sendMessage(sent.capture());
+        assertTrue(sent.getAllValues().get(0).contains("\n⚙️ Shimano CUES 2x10\nрама "), sent.getAllValues().get(0));
+        // it is not clear which of the bikes has it
+        assertTrue(sent.getAllValues().get(1).contains("\nнесколько велосипедов")
+                && !sent.getAllValues().get(1).contains("⚙️"), sent.getAllValues().get(1));
+    }
+
+    @Test
     void failedSendIsNotRecorded() throws Exception {
         when(repository.newListings(any(), any())).thenReturn(List.of(bike(1, "new", GOOD, true)));
         doThrow(new IOException("down")).when(telegram).sendMessage(any());

@@ -61,8 +61,8 @@ public final class BikeAttributesExtractor {
         r.deliveryAvailable = pick("delivery_available", c, Objects::equals,
                 s.deliveryAvailable, d.deliveryAvailable, t.deliveryAvailable);
         r.pedalsIncluded = pick("pedals_included", c, Objects::equals, s.pedalsIncluded, d.pedalsIncluded, t.pedalsIncluded);
-        r.drivetrain = pick("drivetrain", c, BikeAttributesExtractor::drivetrainCompatible,
-                s.drivetrain, d.drivetrain, t.drivetrain);
+        r.drivetrain = pickExact("drivetrain", c, BikeAttributesExtractor::drivetrainCompatible,
+                BikeAttributesExtractor::exactDrivetrain, s.drivetrain, d.drivetrain, t.drivetrain);
         r.groupset = pick("groupset", c, BikeAttributesExtractor::groupsetCompatible, s.groupset, d.groupset, t.groupset);
         r.bikeType = mergeType(d.bikeType, t.bikeType);
 
@@ -193,6 +193,15 @@ public final class BikeAttributesExtractor {
 
     private static boolean drivetrainCompatible(Drivetrain a, Drivetrain b) {
         return a.speeds() == null || b.speeds() == null || a.speeds().equals(b.speeds());
+    }
+
+    /** The site's field gives only "11", the text can say "1x11". */
+    private static Fact<Drivetrain> exactDrivetrain(Fact<Drivetrain> first, Fact<Drivetrain> next) {
+        return complete(next.value()) && !complete(first.value()) ? next : first;
+    }
+
+    private static boolean complete(Drivetrain d) {
+        return d.chainrings() != null && d.speeds() != null;
     }
 
     private static boolean groupsetCompatible(GroupsetInfo a, GroupsetInfo b) {

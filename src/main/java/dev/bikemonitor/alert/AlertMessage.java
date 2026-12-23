@@ -47,6 +47,10 @@ final class AlertMessage {
             sb.append("⭐ ").append(escape(ScoreNote.text(score))).append('\n');
         }
 
+        String equipment = decision.result().severalBikes() ? null : EquipmentNote.text(decision.result().attributes());
+        if (equipment != null) {
+            sb.append("⚙️ ").append(escape(equipment)).append('\n');
+        }
         sb.append(decision.result().severalBikes() ? "несколько велосипедов" : size(decision.result().attributes()));
         // the size is shown above; the list card can still have an old one after the seller edits the listing
         List<String> params = c.params().stream().filter(p -> !p.startsWith("Rėmo dydis")).toList();
