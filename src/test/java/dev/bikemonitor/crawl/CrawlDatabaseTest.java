@@ -203,6 +203,26 @@ class CrawlDatabaseTest {
     }
 
     @Test
+    void listingWithRemovedNoticeIsRemoved() throws Exception {
+        save(2, "700", GRAVEL, now.minusDays(40));
+        save(3, "700", GRAVEL, now);
+        String removedPage = "<div class='item-title-container item-card disabled'>"
+                + "<div class='ad-status removed'>Skelbimas pašalintas.</div></div>";
+        when(site.fetchPage(any(), anyInt())).thenReturn(page(1));
+        when(site.fetchListing(url(1))).thenReturn(LISTING_PAGE);
+        when(site.fetchListing(url(2))).thenReturn(removedPage);
+        when(site.fetchListing(url(3))).thenReturn(removedPage);
+
+        crawl(CrawlService.Mode.FULL, GRAVEL);
+        checkGone(GRAVEL);
+        assertEquals("removed", status(2));
+
+        save(3, "700", GRAVEL, now); // in the list a moment ago, sold before its details were read
+        new DetailService(site, new SkelbiuDetailParser(), listings, props(GRAVEL), new CrawlLock()).fetchPending();
+        assertEquals(List.of("active", "removed"), List.of(status(1), status(3)));
+    }
+
+    @Test
     void truncatedSweepDoesNotLookForRemovedListings() throws Exception {
         save(9, "700", GRAVEL, now.minusDays(40));
         when(site.fetchPage(any(), anyInt())).thenReturn(page(1, 2))

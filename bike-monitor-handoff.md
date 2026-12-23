@@ -44,7 +44,7 @@
 - Список отсортирован по умолчанию новыми первыми. Карточка списка: `a.standard-list-item[data-item-id]`, внутри `.collapsed-info .title`, `.price`, `.second-line` («Kaunas, prieš 8 val.»), `.item-params .param`, `.img-block img`. Возраст объявления только относительный, поэтому `first_seen` ставится по времени нашего обнаружения.
 - Страница объявления: заголовок `.item-title-container h1`, таблица параметров `.details-grid .details-row` (label и span: Gamintojas, Rėmo dydis, Rėmo medžiaga, Ratų dydis, Stabdžių tipas, Pavarų skaičius, Svoris kg, Būklė), описание `.item-description .description` (строки через `<br>`). Блок продавца (`.user-card`) не читается.
 - Чипы списка (`params`): первый чип обычно производитель или «Kita», дальше состояние, «Rėmo dydis: 52 cm», колёса «28″».
-- Страница удалённого объявления: предположительно 404/410 (в коде так и обрабатывается, на реальных данных ещё не подтверждено, в логе искать «is gone»).
+- Страница недоступного объявления остаётся открытой (HTTP 200), подтверждено 22.12.2026 по скриншотам пользователя: внутри `.item-title-container.disabled` есть `.ad-status` с классом `removed` (удалено), `expired` (срок истёк) или `hidden` (скрыто продавцом). Заблокированное сайтом объявление: отдельная страница «Skelbimas Nr. … buvo blokuotas». `SkelbiuDetailParser` во всех этих случаях бросает `PageGoneException`, как и при 404/410; неизвестный статус попадает в лог, объявление остаётся активным.
 - Загрузка описаний: пачка 50 объявлений прошла 50/50 без ошибок за около 7 минут.
 
 ## 5. Архитектура и текущее состояние (реализовано и проверено пользователем)
@@ -55,7 +55,7 @@
 
 - `SkelbiuClient`: `fetchPage(categoryUrl, page)`, `fetchListing(url)`; 404/410 даёт `PageGoneException`, 403/429 даёт `BlockedException`.
 - `SkelbiuParser` (карточки списка), `Listing`.
-- `CrawlService`: режимы INCREMENTAL и FULL, по каждой категории из `crawl.categories`. Множество `seen` отсекает повторы. Инкрементальный: минимум 2 страницы, стоп на первой странице без новых (максимум 10). Полный: до конца списка (максимум 200). Если последний успешный полный обход категории старше `crawl.full-max-age` (24 ч), вместо инкрементального выполняется полный. Полный обход сам ничего не удаляет: ненайденные объявления проверяет `GoneCheckService` (открывает страницу, `removed` только при 404/410, пачка `crawl.gone-batch`, повтор через `crawl.gone-recheck`). Категории объявления хранятся в `listing_category`.
+- `CrawlService`: режимы INCREMENTAL и FULL, по каждой категории из `crawl.categories`. Множество `seen` отсекает повторы. Инкрементальный: минимум 2 страницы, стоп на первой странице без новых (максимум 10). Полный: до конца списка (максимум 200). Если последний успешный полный обход категории старше `crawl.full-max-age` (24 ч), вместо инкрементального выполняется полный. Полный обход сам ничего не удаляет: ненайденные объявления проверяет `GoneCheckService` (открывает страницу, `removed` только если страница сообщает, что объявление недоступно, или при 404/410, пачка `crawl.gone-batch`, повтор через `crawl.gone-recheck`). Категории объявления хранятся в `listing_category`.
 - `CrawlScheduler`: инкрементальный обход каждые PT30M (старт через 10 с), полный по cron `0 0 4 * * *` (Europe/Vilnius), загрузка описаний каждые PT10M (старт через 60 с).
 - `CrawlLock` (общий `ReentrantLock`) не даёт запросам к сайту пересекаться. `spring.task.scheduling.pool.size=3`, чтобы бот не ждал долгий обход.
 - `StartupSweep`: один полный обход при старте с флагом `--crawl.full-on-startup=true`.
@@ -76,7 +76,7 @@
 - V3: `listing.category` (старые строки получили `dviraciai`), `crawl_run.category`.
 - V4: `listing.description`, `details` jsonb, `details_fetched_at`, `details_attempts`, частичный индекс очереди.
 - V5: `notification`.
-- Следующее изменение схемы: новый файл `007-<название>.sql`, подключённый в `db.changelog-master.yaml`.
+- Следующее изменение схемы: новый файл `009-<название>.sql`, подключённый в `db.changelog-master.yaml`.
 
 ### Ключевые настройки (`application.properties`)
 
@@ -161,7 +161,7 @@
 - `QuotaGuard`: дневной счётчик в БД и лимит запросов в минуту; при исчерпании откладывать, а не повторять бесконечно; учёт Retry-After, backoff, таймаут, ограниченные повторы, без параллелизма.
 - Типизированная схема извлечения (`value/evidence/confidence`), `ExtractionValidator`: валидный JSON, схема, enum и диапазоны, evidence найден в нормализованном исходном тексте (сравнение без диакритики и регистра); неподтверждённое значение сбрасывается в null или помечается unverified.
 - `ExtractionService`: статусы PENDING, IN_PROGRESS, SUCCESS, INVALID_JSON, SCHEMA_VALIDATION_FAILED, EVIDENCE_VALIDATION_FAILED, RATE_LIMITED, PROVIDER_ERROR, TIMEOUT, SKIPPED_BY_PREFILTER. LLM получает только поля, которые правила не смогли определить, и текст без телефонов и email. Без инструментов и без function calling.
-- Новый changeset Liquibase (`007-...`): `listing_analyses` (source_text_hash, extracted_json, status, model, prompt_version, schema_version, created_at), `llm_requests` (listing_id, model, provider, prompt_version, schema_version, status, latency_ms, token_usage, error_category, created_at).
+- Новый changeset Liquibase (`009-...`): `listing_analyses` (source_text_hash, extracted_json, status, model, prompt_version, schema_version, created_at), `llm_requests` (listing_id, model, provider, prompt_version, schema_version, status, latency_ms, token_usage, error_category, created_at).
 - Защита от prompt injection: system prompt с запретом выполнять инструкции из объявления, экранирование угловых скобок, ограничение длины, вывод строго по схеме, повторная проверка результата кодом. Не логировать ключ API и персональные данные. Ключ в `.env` (`OPENROUTER_API_KEY`).
 - Перед стартом проверить актуальные условия OpenRouter и ID моделей (см. раздел 10).
 

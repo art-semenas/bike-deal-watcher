@@ -60,7 +60,7 @@ public class DetailService {
                 } catch (PageGoneException e) {
                     repository.markRemovedById(p.id());
                     gone++;
-                    log.info("Listing {} is gone (HTTP {}), marked as removed", p.url(), e.getStatus());
+                    log.info("Listing {} is gone ({}), marked as removed", p.url(), e.getMessage());
                 } catch (BlockedException e) {
                     log.error("Blocked by the site ({}), stopping", e.getMessage());
                     return false;

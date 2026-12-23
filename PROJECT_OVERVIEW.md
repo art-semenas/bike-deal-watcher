@@ -49,7 +49,7 @@ Spring scheduling is enabled by `BikeMonitorApplication`. Liquibase applies the 
 | `SkelbiuParser` | Parses category HTML into `Listing` records. `parse(html)` extracts IDs, links, title, price/currency, city/date text, parameters, and image URL. Helpers `parseId`, `text`, and `parsePrice` normalize or parse card fields. |
 | `SkelbiuDetailParser` | Parses one listing page into `ListingDetails`. `parse(html)` rejects pages without the expected listing marker, reads label/value rows, and extracts description text. `descriptionText(root)` normalizes text while retaining line breaks; recursive `appendText(node, builder)` inserts breaks around `<br>` and block elements. |
 | `BlockedException` | Signals a 403/429 response so a crawl stops instead of retrying aggressively. Constructor includes status and URL in the exception message. |
-| `PageGoneException` | Signals 404/410. Constructor stores the URL/status message; `getStatus()` exposes the response code. |
+| `PageGoneException` | Signals 404/410, or a listing page that opens but says it is removed, expired, hidden or blocked. The constructors store the message; `getStatus()` exposes the response code. |
 
 ### `listing` — domain records and listing persistence
 

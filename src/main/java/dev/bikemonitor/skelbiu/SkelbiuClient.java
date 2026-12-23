@@ -25,7 +25,7 @@ public final class SkelbiuClient {
         return get(page <= 1 ? base : base + page);
     }
 
-    /** A removed listing usually answers 404 or 410, which is reported as PageGoneException. */
+    /** A removed listing usually still answers 200 with a notice on the page, see SkelbiuDetailParser. */
     public String fetchListing(String listingUrl) throws IOException, InterruptedException {
         return get(listingUrl);
     }

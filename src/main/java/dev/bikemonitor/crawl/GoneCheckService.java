@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * Finds sold and deleted listings. A listing that a complete full sweep did not see is only a suspect: its own page
- * is opened, and it is marked removed only when the site answers that the page is gone (404 or 410).
+ * is opened, and it is marked removed only when the page says so (removed, expired, hidden, blocked) or is gone (404 or 410).
  */
 @Service
 public class GoneCheckService {

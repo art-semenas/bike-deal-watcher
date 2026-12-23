@@ -20,3 +20,9 @@ databaseChangeLog:
   - include:
       file: changes/006-listing-category.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/007-recheck-removed.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/008-recheck-unavailable.sql
+      relativeToChangelogFile: true
