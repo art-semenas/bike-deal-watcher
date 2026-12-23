@@ -2,3 +2,6 @@
 target/
 .idea/
 *.iml
+
+# output of local runs
+docs/run_logs.txt
