@@ -9,10 +9,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiPredicate;
+import java.util.function.BinaryOperator;
 
 /**
  * Combines the structured fields, the description and the title of a listing into one BikeAttributes.
  * Priority when sources agree on nothing: structured fields, then description, then title.
+ * A vague brake value ("disc") is made exact by another source ("hydraulic disc").
  * Disagreements are never hidden: they are listed in contradictions and the fact is marked conflicting.
  */
 public final class BikeAttributesExtractor {
@@ -39,7 +41,8 @@ public final class BikeAttributesExtractor {
         r.riderHeight = pick("rider_height", c, Objects::equals, s.riderHeight, d.riderHeight, t.riderHeight);
         r.frameMaterial = pick("frame_material", c, Objects::equals, s.frameMaterial, d.frameMaterial, t.frameMaterial);
         r.forkMaterial = pick("fork_material", c, Objects::equals, s.forkMaterial, d.forkMaterial, t.forkMaterial);
-        r.brakes = pick("brakes", c, BikeAttributesExtractor::brakesCompatible, s.brakes, d.brakes, t.brakes);
+        r.brakes = pickExact("brakes", c, BikeAttributesExtractor::brakesCompatible, BikeAttributesExtractor::exactBrakes,
+                s.brakes, d.brakes, t.brakes);
         r.wheelSize = pick("wheel_size", c, AttributeExtractor::wheelCompatible, s.wheelSize, d.wheelSize, t.wheelSize);
         r.thruAxles = pick("thru_axles", c, Objects::equals, s.thruAxles, d.thruAxles, t.thruAxles);
         r.tireWidthMm = pick("tire_width_mm", c, Objects::equals, s.tireWidthMm, d.tireWidthMm, t.tireWidthMm);
@@ -93,6 +96,13 @@ public final class BikeAttributesExtractor {
     @SafeVarargs
     private static <T> Fact<T> pick(String attribute, List<Contradiction> out, BiPredicate<T, T> compatible,
                                     Fact<T>... facts) {
+        return pickExact(attribute, out, compatible, (first, next) -> first, facts);
+    }
+
+    /** exact joins two facts with compatible values into the more exact one; later facts are compared with that. */
+    @SafeVarargs
+    private static <T> Fact<T> pickExact(String attribute, List<Contradiction> out, BiPredicate<T, T> compatible,
+                                         BinaryOperator<Fact<T>> exact, Fact<T>... facts) {
         Fact<T> chosen = null;
         boolean conflict = false;
         List<Fact<T>> internal = new ArrayList<>();
@@ -112,6 +122,8 @@ public final class BikeAttributesExtractor {
                 out.add(new Contradiction(attribute, chosen.source(), String.valueOf(chosen.value()), chosen.evidence(),
                         f.source(), String.valueOf(f.value()), f.evidence()));
                 conflict = true;
+            } else {
+                chosen = exact.apply(chosen, f);
             }
         }
         for (Fact<T> f : internal) {
@@ -128,14 +140,27 @@ public final class BikeAttributesExtractor {
         if (a == b) {
             return true;
         }
-        if (a == BrakeType.DISC_UNSPECIFIED) {
-            return b == BrakeType.HYDRAULIC_DISC || b == BrakeType.MECHANICAL_DISC;
-        }
-        if (b == BrakeType.DISC_UNSPECIFIED) {
-            return a == BrakeType.HYDRAULIC_DISC || a == BrakeType.MECHANICAL_DISC;
+        if (a == BrakeType.DISC_UNSPECIFIED || b == BrakeType.DISC_UNSPECIFIED) {
+            return a != BrakeType.RIM && b != BrakeType.RIM;
         }
         return (a == BrakeType.MECHANICAL && b == BrakeType.MECHANICAL_DISC)
                 || (a == BrakeType.MECHANICAL_DISC && b == BrakeType.MECHANICAL);
+    }
+
+    /** "Disc" says less than "hydraulic disc"; "disc" in one place and "mechanical" in another make a mechanical disc. */
+    private static Fact<BrakeType> exactBrakes(Fact<BrakeType> first, Fact<BrakeType> next) {
+        if (first.value() == next.value() || !vague(first.value())) {
+            return first;
+        }
+        if (vague(next.value())) {
+            return Fact.of(BrakeType.MECHANICAL_DISC, first.evidence() + " | " + next.evidence(), first.source(),
+                    Confidence.MEDIUM);
+        }
+        return next;
+    }
+
+    private static boolean vague(BrakeType b) {
+        return b == BrakeType.DISC_UNSPECIFIED || b == BrakeType.MECHANICAL;
     }
 
     private static boolean conditionCompatible(Condition a, Condition b) {

@@ -100,6 +100,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | Brake type read from the text when the site says only "disc" |
 | 2026-12-23 | Sellers' phone numbers and emails are no longer stored |
 | 2026-12-23 | Road bike category added to the crawl |
 | 2026-12-23 | R6: gravel bikes filed under other categories |

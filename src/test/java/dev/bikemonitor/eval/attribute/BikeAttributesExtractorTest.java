@@ -15,6 +15,12 @@ class BikeAttributesExtractorTest {
 
     private final BikeAttributesExtractor extractor = new BikeAttributesExtractor();
 
+    /** The brakes of an ad whose field "Stabdžių tipas" says field. */
+    private Fact<BrakeType> brakes(String field, String title, String description) {
+        return extractor.extract(new ListingInput(1, null, title, description, new BigDecimal("700"), "EUR", null,
+                "gravel-krosiniai-dviraciai", List.of(), Map.of("Stabdžių tipas", field))).brakes;
+    }
+
     private static ListingInput listing(String title, String description) {
         return new ListingInput(1, "https://www.skelbiu.lt/skelbimai/x-1.html", title, description,
                 new BigDecimal("780"), "EUR", "Šiauliai", "gravel-krosiniai-dviraciai", List.of(), Map.of());
@@ -98,6 +104,43 @@ class BikeAttributesExtractorTest {
         assertEquals(BrakeType.MECHANICAL, a.brakes.value());
         assertEquals(Source.DETAILS_TABLE, a.brakes.source());
         assertTrue(a.brakes.conflicting());
+    }
+
+    @Test
+    void textMakesTheDiscFieldExact() {
+        Fact<BrakeType> hydraulic = brakes("Diskiniai", "Gravel Lapierre Crosshil 5.0",
+                "Shimano GRX pavarų sistema * Hidrauliniai diskiniai stabdžiai");
+        assertEquals(BrakeType.HYDRAULIC_DISC, hydraulic.value());
+        assertEquals(Source.DESCRIPTION, hydraulic.source());
+        assertTrue(hydraulic.evidence().contains("Hidrauliniai"), hydraulic.evidence());
+        assertFalse(hydraulic.conflicting());
+
+        assertEquals(BrakeType.MECHANICAL_DISC, brakes("Diskiniai", "Kona Rove Gravel 54cm",
+                "Shimano Claris Mechaniniai diskiniai stabdžiai.").value());
+        assertEquals(BrakeType.MECHANICAL_DISC, brakes("Mechaniniai", "Cube Nuroad One 28er M 1x10s 2025",
+                "Shimano mechaniniai diskiniai stabdžiai").value());
+        // nothing more exact in the text: still to be asked
+        assertEquals(BrakeType.DISC_UNSPECIFIED, brakes("Diskiniai", "Marin Gestalt", "Diskiniai stabdžiai").value());
+    }
+
+    @Test
+    void discFieldAndMechanicalTextAgree() {
+        Fact<BrakeType> b = brakes("Diskiniai", "Merida Cx100, L, dydis, aliumas", "Stabdžiai mechaniniai. Priekine žvaigžde 40");
+        assertEquals(BrakeType.MECHANICAL_DISC, b.value());
+        assertFalse(b.conflicting());
+    }
+
+    @Test
+    void discFieldDoesNotHideADisagreementBetweenTextAndTitle() {
+        assertTrue(brakes("Diskiniai", "Gravel, mechaniniai diskiniai stabdžiai", "Hidrauliniai diskiniai stabdžiai").conflicting());
+        assertTrue(brakes("Diskiniai", "Gravel", "V-brake stabdžiai").conflicting());
+        assertTrue(brakes("Hidrauliniai", "Kona Ouroboros 28er S 1x10s 2026", "TRP mechaniniai diskiniai stabdžiai").conflicting());
+    }
+
+    @Test
+    void mechanicalGearsAreNotMechanicalBrakes() {
+        assertEquals(BrakeType.DISC_UNSPECIFIED, brakes("Diskiniai", "Cannondale Topstone Carbon 4 2023",
+                "Pavaros: Shimano GRX 400 (mechaninės), FSA švaistikliai Stabdžiai: Shimano GRX 400 diskiniai").value());
     }
 
     @Test

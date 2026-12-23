@@ -11,7 +11,14 @@ public final class Keywords {
 
     // brakes
     public static final KeywordRule HYDRAULIC = KeywordRule.negatable("hidraulin\\w*|hidraulik\\w*|hydraulic\\w*");
-    public static final KeywordRule MECHANICAL = KeywordRule.negatable("mechanin\\w*|mechanical\\w*");
+    /**
+     * Mechanical brakes. "Mechaniniai" is said of brakes, "mechanine(s)" and "mechaninis" of the gears
+     * ("pavaros: GRX 400 (mechanines)"), unless a brake word follows.
+     */
+    public static final KeywordRule MECHANICAL = KeywordRule.negatable(
+            "mechanini?(?:ai|ais|us|u)(?![a-z])(?!\\s+(?:perjung|pavar|pazeid|defekt))"
+                    + "|mechanin\\w*+(?=\\s+(?:diskin\\w*\\s+)?stabd(?:is|ziu))"
+                    + "|mechanical\\w*+(?!\\s+(?:shift|group|gear|drivetrain|damage))");
     public static final KeywordRule DISC = KeywordRule.negatable("diskin\\w*|disk\\w*|discs?(?![a-z0-9])");
     public static final KeywordRule RIM = KeywordRule.negatable("v[\\s-]?brake\\w*|ratlankin\\w*|rim\\s*brake\\w*");
 

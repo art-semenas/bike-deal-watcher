@@ -26,6 +26,9 @@ class AttributeExtractorTest {
         assertEquals(BrakeType.HYDRAULIC_DISC, text("hidrauliniai stabdziai").brakes.value());
         assertEquals(BrakeType.MECHANICAL_DISC, text("mechaniniai diskiniai stabdžiai").brakes.value());
         assertEquals(BrakeType.MECHANICAL, text("mechaniniai stabdžiai").brakes.value());
+        assertEquals(BrakeType.MECHANICAL_DISC, text("mechaninė diskinių stabdžių sistema").brakes.value());
+        assertEquals(BrakeType.MECHANICAL_DISC, text("mechaninis diskinis stabdis").brakes.value());
+        assertEquals(BrakeType.MECHANICAL_DISC, text("Tektro C550 mechanical disc brake").brakes.value());
         assertEquals(BrakeType.RIM, text("V-brake stabdžiai").brakes.value());
         assertEquals(BrakeType.DISC_UNSPECIFIED, text("diskiniai stabdžiai").brakes.value());
         assertFalse(text("Parduodu gravel dviratį").brakes.known());
@@ -35,6 +38,11 @@ class AttributeExtractorTest {
     void negatedOrUnrelatedBrakeWordsAreNotUsed() {
         assertFalse(text("ne mechaniniai, o ne hidrauliniai").brakes.known());
         assertFalse(text("mechaninis pavarų perjungimas").brakes.known());
+        // the gears are mechanical, about the brakes the seller says only "disc"
+        assertEquals(BrakeType.DISC_UNSPECIFIED, text("mechaninis perjungimas, diskiniai stabdžiai").brakes.value());
+        assertEquals(BrakeType.DISC_UNSPECIFIED, text("SRAM Rival 1x mechaninė grupė, diskiniai stabdžiai").brakes.value());
+        assertEquals(BrakeType.DISC_UNSPECIFIED, text("mechanical shifting, disc brakes").brakes.value());
+        assertEquals(BrakeType.HYDRAULIC_DISC, text("GRX mechaninė pavarų grupė, hidrauliniai diskiniai stabdžiai").brakes.value());
         assertEquals(BrakeType.HYDRAULIC_DISC, text("hidrauliniai diskiniai, nemechaniniai stabdžiai").brakes.value());
     }
 
