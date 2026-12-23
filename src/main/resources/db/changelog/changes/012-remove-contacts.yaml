@@ -1,0 +1,8 @@
+databaseChangeLog:
+  - changeSet:
+      id: 012-remove-contacts
+      author: bikemonitor
+      comment: Phone numbers and emails of sellers are not stored any more. Cleans the ads that already have them.
+      changes:
+        - customChange:
+            class: dev.bikemonitor.listing.RemoveContactsChange

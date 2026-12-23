@@ -35,3 +35,6 @@ databaseChangeLog:
   - include:
       file: changes/011-looks-gravel.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/012-remove-contacts.yaml
+      relativeToChangelogFile: true

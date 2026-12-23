@@ -336,6 +336,22 @@ class CrawlDatabaseTest {
         assertEquals(0, alerts.active(List.of(GRAVEL)).size());
     }
 
+    // --- contacts of sellers
+
+    @Test
+    void contactsAreNotStored() {
+        listings.upsert(new Listing(1, url(1), "Cube Nuroad tel. 860000000", new BigDecimal("700"), "EUR", "Vilnius", null,
+                List.of(), null), GRAVEL, now);
+        long id = listings.findPendingDetails(List.of(GRAVEL), 10).get(0).id();
+        listings.saveDetails(id, new ListingDetails("GRX 600, tel. +370 600 00000", Map.of()), now);
+
+        assertEquals("Cube Nuroad tel. [kontaktas] | GRX 600, tel. [kontaktas]",
+                jdbc.sql("SELECT title || ' | ' || description FROM listing").query(String.class).single());
+        // the clean-up of older ads is registered under this name
+        assertEquals(1, jdbc.sql("SELECT count(*) FROM databasechangelog WHERE id = '012-remove-contacts'")
+                .query(Integer.class).single());
+    }
+
     // --- one copy of the app
 
     @Test

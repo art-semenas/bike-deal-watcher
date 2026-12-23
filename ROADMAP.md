@@ -58,7 +58,7 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 
 ### R9. AI extraction
 - Only for facts the rules left unknown. AI reads facts; ordinary code still decides.
-- Every fact must quote the ad, and the quote is checked. Phone numbers and emails are removed before sending.
+- Every fact must quote the ad, and the quote is checked. Phone numbers and emails are already removed from stored texts (`Contacts`).
 - Start with about 50 hand-checked ads to measure whether AI is better than the rules.
 - **Default:** free models only.
 - **Needs you:** approve sending ad texts to an outside service, and add the key to `.env` yourself.
@@ -72,7 +72,6 @@ These do not block anything. Until you decide, the current behaviour stays.
 |---|---|
 | Reject flat-handlebar gravel bikes (Kreidler custom, Niner RLT)? | Shown |
 | Reject KTM Strada and White Riche? | Shown as matching |
-| Is CTM Koyuk a gravel bike? | Shown as unclear |
 
 ## Later, no order yet
 
@@ -101,6 +100,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | Sellers' phone numbers and emails are no longer stored |
 | 2026-12-23 | Road bike category added to the crawl |
 | 2026-12-23 | R6: gravel bikes filed under other categories |
 | 2026-12-23 | R8: the app runs in Docker, only one copy works |

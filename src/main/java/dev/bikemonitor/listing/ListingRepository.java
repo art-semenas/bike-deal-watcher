@@ -13,6 +13,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
+/** Phone numbers and emails are removed from the texts before they are stored, see Contacts. */
 @Repository
 public class ListingRepository {
 
@@ -50,7 +51,7 @@ public class ListingRepository {
                             """)
                     .param("eid", l.externalId())
                     .param("url", l.url())
-                    .param("title", l.title())
+                    .param("title", Contacts.remove(l.title()))
                     .param("price", l.price(), Types.NUMERIC)
                     .param("currency", l.currency(), Types.VARCHAR)
                     .param("city", l.city(), Types.VARCHAR)
@@ -77,7 +78,7 @@ public class ListingRepository {
                         """)
                 .param("id", old.id())
                 .param("url", l.url())
-                .param("title", l.title())
+                .param("title", Contacts.remove(l.title()))
                 .param("price", l.price(), Types.NUMERIC)
                 .param("currency", l.currency(), Types.VARCHAR)
                 .param("city", l.city(), Types.VARCHAR)
@@ -181,7 +182,7 @@ public class ListingRepository {
                                details_fetched_at = :now
                          WHERE id = :id
                         """)
-                .param("description", d.description(), Types.VARCHAR)
+                .param("description", Contacts.remove(d.description()), Types.VARCHAR)
                 .param("details", json)
                 .param("now", now)
                 .param("id", id)

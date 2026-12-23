@@ -191,6 +191,12 @@ An alert is written to `notification` before it is sent and marked `delivered` a
 - Only the categories in `crawl.categories` are covered, road bikes (`plento-sportiniai`) included.
 - A frame or a spare part with "gravel" in its title can pass this step; most of them fail on the price.
 
+### Contacts of sellers (`Contacts`)
+
+- Phone numbers and email addresses are replaced with `[kontaktas]` in titles and descriptions before they are stored. Change set `012-remove-contacts` did the same once for the ads already in the database.
+- A number must look like a phone number, because ads are full of part codes, dates, mileage and ids in links. An unusual spelling can therefore be missed.
+- Backups made before that change still contain phone numbers.
+
 ### Running in Docker
 
 Stop a copy started with Maven first, then in the project folder:
