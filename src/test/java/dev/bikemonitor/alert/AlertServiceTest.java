@@ -62,7 +62,7 @@ class AlertServiceTest {
         CrawlProperties cp = new CrawlProperties(2, 10, 200, 8000, List.of(), List.of(GRAVEL), 50,
                 Duration.ofHours(24), 20, Duration.ofDays(3));
         BuyerProperties buyer = new BuyerProperties(180, 3, new BigDecimal("300"), new BigDecimal("600"),
-                new BigDecimal("800"), MechanicalDiscPolicy.REJECT, List.of(GRAVEL));
+                new BigDecimal("800"), MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT, List.of(GRAVEL));
         PreFilter preFilter = new PreFilter(buyer.toProfile());
         service = new AlertService(repository, new AlertRules(tp, cp, preFilter), telegram,
                 tp, buyer, new MarketPrices(market, preFilter, buyer),
@@ -167,6 +167,29 @@ class AlertServiceTest {
                 "Kada keista grandinė ir kasetė?", "ar dviratis buvo kritęs?")) {
             assertTrue(text.contains(part), part + " | " + text);
         }
+    }
+
+    @Test
+    void saysWhenTheBrakesAreOnlyKnownFromTheModel() throws Exception {
+        var trek = new AlertRepository.Candidate(1, "new", "https://x/1", "Trek Checkpoint Alr 4",
+                new BigDecimal("750"), null, "EUR", "Vilnius", List.of("Naudotas"),
+                GOOD.replace("Hidrauliniai diskiniai", "Diskiniai"), List.of(GRAVEL), true, Map.of(), null, null);
+        var triban = new AlertRepository.Candidate(2, "new", "https://x/2", "Triban Grvl 520 – M dydis",
+                new BigDecimal("550"), null, "EUR", "Klaipėda", List.of("Naudotas"),
+                GOOD.replace("Hidrauliniai diskiniai", "Mechaniniai"), List.of(GRAVEL), true, Map.of(), null, null);
+        when(repository.newListings(any(), any())).thenReturn(List.of(trek, triban));
+
+        service.run();
+
+        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+        verify(telegram, times(2)).sendMessage(sent.capture());
+        String hyrd = sent.getAllValues().get(1);
+        assertTrue(hyrd.startsWith("✅ Подходит") && hyrd.contains("• тормоза с завода TRP HY/RD")
+                && hyrd.contains("Ar stabdžiai originalūs, TRP HY/RD?"), hyrd);
+        String text = sent.getAllValues().get(0);
+        assertTrue(text.startsWith("✅ Подходит") && !text.contains("Неясно"), text);
+        assertTrue(text.contains("Проверить:\n• тип тормозов продавец не указал; с завода на этой модели гидравлические")
+                && text.contains("<code>Sveiki! Ar diskiniai stabdžiai hidrauliniai?"), text);
     }
 
     @Test

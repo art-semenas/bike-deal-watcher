@@ -19,8 +19,19 @@ public record PreFilterResult(CheckStatus overall, List<Check> checks, List<Stri
     /** Reason code of an ad with several bikes. It has no size, brakes and wheels checks. */
     public static final String SEVERAL_BIKES = "SEVERAL_BIKES";
 
+    /** The seller does not name the brakes, the model has hydraulic ones from the factory. */
+    public static final String BRAKES_FACTORY_HYDRAULIC = "BRAKES_FACTORY_HYDRAULIC";
+    /** The same for mechanical ones. The buyer's policy decides what that means. */
+    public static final String BRAKES_FACTORY_MECHANICAL = "BRAKES_FACTORY_MECHANICAL";
+    /** TRP HY/RD: a hydraulic caliper pulled by a cable. It has its own setting. */
+    public static final String BRAKES_FACTORY_CABLE_HYDRAULIC = "BRAKES_FACTORY_CABLE_HYDRAULIC";
+
     public boolean severalBikes() {
-        return checks.stream().anyMatch(c -> c.reasonCode().equals(SEVERAL_BIKES));
+        return has(SEVERAL_BIKES);
+    }
+
+    public boolean has(String reasonCode) {
+        return checks.stream().anyMatch(c -> c.reasonCode().equals(reasonCode));
     }
 
     public boolean shouldExtract() {

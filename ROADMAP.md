@@ -99,6 +99,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | Factory brakes by model (`factory-brakes.csv`) for ads that do not name the brake type; TRP HY/RD accepted, with its own setting |
 | 2026-12-23 | Alerts name the groupset and gears of the ad, the price line lists groupsets of a similar level |
 | 2026-12-23 | Unclear ads read by hand, rules now understand 8 more of them (brake models, sizes, frame-only and wanted ads) |
 | 2026-12-23 | Rejected ads checked by hand, four wrong rules fixed (maker, Ridley sizes, brakes, broken part) |

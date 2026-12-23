@@ -11,6 +11,7 @@ import dev.bikemonitor.eval.attribute.Signal;
 import dev.bikemonitor.eval.attribute.SignalType;
 import dev.bikemonitor.eval.attribute.Source;
 import dev.bikemonitor.eval.attribute.WheelSize;
+import dev.bikemonitor.eval.component.FactoryBrakeCatalog;
 import dev.bikemonitor.eval.text.KeywordRule;
 import dev.bikemonitor.eval.text.Keywords;
 import dev.bikemonitor.eval.text.NormalizedText;
@@ -53,7 +54,7 @@ public final class PreFilter {
             checks.add(check("several", CheckStatus.UNKNOWN, PreFilterResult.SEVERAL_BIKES, several.get()));
         } else {
             checks.add(sizeRule.evaluate(a));
-            checks.add(brakes(a, warnings));
+            checks.add(brakes(in, a, warnings));
             checks.add(wheels(a, warnings));
         }
         checks.add(condition(a, warnings));
@@ -137,8 +138,20 @@ public final class PreFilter {
         return check("type", CheckStatus.FAIL, "TYPE_OTHER_CATEGORY", in.category());
     }
 
-    private PreFilterResult.Check brakes(BikeAttributes a, List<String> warnings) {
+    private PreFilterResult.Check brakes(ListingInput in, BikeAttributes a, List<String> warnings) {
         Fact<BrakeType> b = a.brakes;
+        Optional<FactoryBrakeCatalog.Entry> factory = FactoryBrakes.find(in, a);
+        if (factory.isPresent()) {
+            FactoryBrakeCatalog.Entry e = factory.get();
+            String model = e.brand() + " " + e.model();
+            return switch (e.brakes()) {
+                case HYDRAULIC -> check("brakes", CheckStatus.PASS, PreFilterResult.BRAKES_FACTORY_HYDRAULIC, model);
+                case MECHANICAL -> byPolicy(profile.mechanicalDiscBrakes(), PreFilterResult.BRAKES_FACTORY_MECHANICAL,
+                        true, model, warnings);
+                case CABLE_HYDRAULIC -> byPolicy(profile.cableHydraulicDiscBrakes(),
+                        PreFilterResult.BRAKES_FACTORY_CABLE_HYDRAULIC, true, model, warnings);
+            };
+        }
         if (b.conflicting()) {
             return check("brakes", CheckStatus.UNKNOWN, "BRAKES_CONFLICT", b.evidence());
         }
@@ -150,7 +163,9 @@ public final class PreFilter {
                 return check("brakes", CheckStatus.PASS, "BRAKES_HYDRAULIC_DISC", b.evidence());
             case MECHANICAL:
             case MECHANICAL_DISC:
-                return mechanicalBrakes(b, warnings);
+                // plain "mechanical" may also mean rim brakes, so only a stated disc brake can pass
+                return byPolicy(profile.mechanicalDiscBrakes(), "BRAKES_MECHANICAL",
+                        b.value() == BrakeType.MECHANICAL_DISC, b.evidence(), warnings);
             case RIM:
                 return check("brakes", CheckStatus.FAIL, "BRAKES_RIM", b.evidence());
             default:
@@ -158,15 +173,14 @@ public final class PreFilter {
         }
     }
 
-    private PreFilterResult.Check mechanicalBrakes(Fact<BrakeType> b, List<String> warnings) {
-        if (profile.mechanicalDiscBrakes() == MechanicalDiscPolicy.REJECT) {
-            return check("brakes", CheckStatus.FAIL, "BRAKES_MECHANICAL", b.evidence());
+    private static PreFilterResult.Check byPolicy(MechanicalDiscPolicy policy, String code, boolean disc,
+                                                  String evidence, List<String> warnings) {
+        if (policy == MechanicalDiscPolicy.REJECT) {
+            return check("brakes", CheckStatus.FAIL, code, evidence);
         }
-        warnings.add("BRAKES_MECHANICAL");
-        // plain "mechanical" may also mean rim brakes, so only a stated disc brake can pass
-        boolean accepted = profile.mechanicalDiscBrakes() == MechanicalDiscPolicy.ACCEPT
-                && b.value() == BrakeType.MECHANICAL_DISC;
-        return check("brakes", accepted ? CheckStatus.PASS : CheckStatus.UNKNOWN, "BRAKES_MECHANICAL", b.evidence());
+        warnings.add(code);
+        boolean accepted = policy == MechanicalDiscPolicy.ACCEPT && disc;
+        return check("brakes", accepted ? CheckStatus.PASS : CheckStatus.UNKNOWN, code, evidence);
     }
 
     private PreFilterResult.Check wheels(BikeAttributes a, List<String> warnings) {

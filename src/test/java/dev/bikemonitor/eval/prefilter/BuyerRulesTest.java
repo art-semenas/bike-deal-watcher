@@ -24,7 +24,7 @@ class BuyerRulesTest {
 
     private static BuyerProfile profile(int height, MechanicalDiscPolicy brakes) {
         return new BuyerProfile(height, 3, new BigDecimal("300"), new BigDecimal("600"), new BigDecimal("800"),
-                brakes, List.of(GRAVEL));
+                brakes, MechanicalDiscPolicy.ACCEPT, List.of(GRAVEL));
     }
 
     private static PreFilterResult run(BuyerProfile p, String title, String description, String price) {
@@ -273,7 +273,7 @@ class BuyerRulesTest {
         String mechanical = "mechaniniai diskiniai stabdžiai";
         for (String[] bike : new String[][]{
                 {"Gravel", hydraulic, "750"}, {"Gravel", hydraulic, "950"}, {"Gravel", mechanical, "500"},
-                {"Gravel", null, "1100"},
+                {"Gravel", null, "1100"}, {"Trek Checkpoint ALR 4", null, "1150"}, {"Triban GRVL 120", null, "1150"},
                 {"Gravel dydis XS", hydraulic, "700"}, {"Gravel", hydraulic, "100"}, {"Gravel", hydraulic, null}}) {
             ListingInput in = ListingInput.of(bike[0], bike[1], bike[2], GRAVEL);
             market.add(in, new PreFilter(p).evaluate(in));
@@ -281,13 +281,13 @@ class BuyerRulesTest {
         List<MarketSummary.Row> rows = market.rows();
         assertEquals(new MarketSummary.Row(new BigDecimal("800"), 1, 1, 0), rows.get(0));
         assertEquals(new MarketSummary.Row(new BigDecimal("1000"), 2, 1, 0), rows.get(1));
-        assertEquals(new MarketSummary.Row(new BigDecimal("1200"), 2, 1, 1), rows.get(2));
+        assertEquals(new MarketSummary.Row(new BigDecimal("1200"), 3, 2, 1), rows.get(2));
     }
 
     @Test
     void minimumAboveMaximumIsRejected() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> new BuyerProfile(180, 3,
-                new BigDecimal("300"), new BigDecimal("200"), new BigDecimal("200"), MechanicalDiscPolicy.REJECT,
+                new BigDecimal("300"), new BigDecimal("200"), new BigDecimal("200"), MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT,
                 List.of(GRAVEL)));
         assertTrue(e.getMessage().contains("buyer.max-price-eur"));
     }

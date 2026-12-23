@@ -67,7 +67,7 @@ Required for every change to rules or alerts; tests alone have missed real mista
 - runs `new PreFilter(new BuyerProfile(...)).evaluate(input)` with the current `buyer.*` values, skipping ads without a description;
 - writes the totals and the affected ads to a file. Run it with `"-Dtest=PreviewTmpTest"`.
 
-Tell the owner which bikes changed result. On 2026-12-23 there were 32 matches, 43 unclear and 299 rejected.
+Tell the owner which bikes changed result. On 2026-12-23 there were 35 matches, 31 unclear and 308 rejected.
 
 For quick questions: `docker exec bike-monitor-db-1 psql -U bikes -d bikes -c "select ..."`.
 
@@ -77,7 +77,7 @@ Under `src/main/java/dev/bikemonitor/`:
 
 - `crawl`: sweeps, ad details, checking whether missing ads are gone. `skelbiu`: site client and page parsers.
 - `listing`: storage and price history.
-- `eval`: `attribute` reads facts from the text, `component` holds brand, groupset and size tables, `prefilter` holds the buyer rules (`PreFilter`, `SizeRule`, `OtherModels`, `SeveralBikes`), `price` compares with similar bikes, `score` gives 0–100 points.
+- `eval`: `attribute` reads facts from the text, `component` holds brand, groupset, size and factory brake tables, `prefilter` holds the buyer rules (`PreFilter`, `SizeRule`, `FactoryBrakes`, `OtherModels`, `SeveralBikes`), `price` compares with similar bikes, `score` gives 0–100 points.
 - `alert`: `AlertRules` decides, `AlertMessage` formats, `ReviewNotes` asks about unclear facts, `ViewingNotes` builds the "Проверить" section. `telegram`: sends.
 
 ## Rules that are easy to break
@@ -87,6 +87,7 @@ Under `src/main/java/dev/bikemonitor/`:
 - An ad for several bikes is unclear: do not judge size, brakes or wheels from it.
 - Gravel bikes filed in other categories are found by title or model (`GravelBikes`). Their `category` in the rules is null.
 - Frame size depends on brand and rider height. The same letter means different sizes. The charts are in `src/main/resources/frame-sizes.csv`, one line per size and chart, always with a source. One size can have several charts; it is rejected only if all of them reject it. A new brand also needs an entry in `BrandCatalog`. Never invent a chart: without one the size stays unclear. A mistake in the file stops the start of the app and names the line.
+- If the ad does not name the brake type, the model can: `src/main/resources/factory-brakes.csv`, always with a source, never from memory. A line must hold for every version it covers; otherwise narrow it by groupset, rear speeds or years, or leave the model out. Hydraulic counts as PASS with a question for the seller. Mechanical follows the buyer's policy, so a wrong line hides good bikes. `cable-hydraulic` (TRP HY/RD on Triban 520) has its own setting and beats the seller's words, because sellers call these brakes both mechanical and hydraulic. "Claris or Sora means mechanical" is not a safe rule: the 2020 Giant Revolt 2 is hydraulic.
 - `OtherModels` lists only models that are never gravel bikes. When in doubt, leave a model out.
 - An ad is marked removed only when its own page says so, not because a sweep missed it.
 - Sellers choose a wrong maker from the list. If the model field or the title names another brand, the brand is unclear and no size chart is used.

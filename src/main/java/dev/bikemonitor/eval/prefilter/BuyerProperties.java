@@ -15,10 +15,11 @@ public record BuyerProperties(
         @DefaultValue("1000") BigDecimal targetPriceEur,
         @DefaultValue("1000") BigDecimal maxPriceEur,
         @DefaultValue("REJECT") MechanicalDiscPolicy mechanicalDiscBrakes,
+        @DefaultValue("ACCEPT") MechanicalDiscPolicy cableHydraulicDiscBrakes,
         @DefaultValue("gravel-krosiniai-dviraciai") List<String> gravelCategories) {
 
     public BuyerProfile toProfile() {
         return new BuyerProfile(riderHeightCm, sizeToleranceCm, minPriceEur, targetPriceEur, maxPriceEur,
-                mechanicalDiscBrakes, gravelCategories);
+                mechanicalDiscBrakes, cableHydraulicDiscBrakes, gravelCategories);
     }
 }

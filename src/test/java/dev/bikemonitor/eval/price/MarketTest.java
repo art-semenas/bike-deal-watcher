@@ -26,7 +26,7 @@ class MarketTest {
     private static final String GRAVEL = "gravel-krosiniai-dviraciai";
 
     private final PreFilter preFilter = new PreFilter(new BuyerProfile(180, 3, new BigDecimal("300"),
-            new BigDecimal("600"), new BigDecimal("800"), MechanicalDiscPolicy.REJECT, List.of(GRAVEL)));
+            new BigDecimal("600"), new BigDecimal("800"), MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT, List.of(GRAVEL)));
     private long nextId = 1;
 
     private ListingInput bike(String title, String price, String description, String material, String state) {

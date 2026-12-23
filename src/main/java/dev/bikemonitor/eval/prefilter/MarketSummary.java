@@ -18,7 +18,8 @@ final class MarketSummary {
     record Row(BigDecimal maxPrice, int hydraulic, int mechanical, int unclear) {
     }
 
-    private record Bike(BigDecimal price, Fact<BrakeType> brakes) {
+    /** brakes is null when nothing certain is known. */
+    private record Bike(BigDecimal price, BrakeType brakes) {
     }
 
     private final BuyerProfile profile;
@@ -35,8 +36,20 @@ final class MarketSummary {
                 .allMatch(c -> c.name().equals("brakes") || c.reasonCode().equals("PRICE_ABOVE_MAX"));
         boolean priced = in.price() != null && (in.currency() == null || "EUR".equalsIgnoreCase(in.currency()));
         if (suitable && priced) {
-            bikes.add(new Bike(in.price(), r.attributes().brakes));
+            bikes.add(new Bike(in.price(), brakes(r)));
         }
+    }
+
+    private static BrakeType brakes(PreFilterResult r) {
+        // cable-pulled hydraulic brakes are no reason to loosen the setting for mechanical ones
+        if (r.has(PreFilterResult.BRAKES_FACTORY_HYDRAULIC) || r.has(PreFilterResult.BRAKES_FACTORY_CABLE_HYDRAULIC)) {
+            return BrakeType.HYDRAULIC_DISC;
+        }
+        if (r.has(PreFilterResult.BRAKES_FACTORY_MECHANICAL)) {
+            return BrakeType.MECHANICAL_DISC;
+        }
+        Fact<BrakeType> b = r.attributes().brakes;
+        return b.conflicting() ? null : b.value();
     }
 
     /** One row for the current limit, then for limits 25 % and 50 % higher. */
@@ -51,7 +64,7 @@ final class MarketSummary {
                 if (b.price().compareTo(limit) > 0) {
                     continue;
                 }
-                BrakeType type = b.brakes().conflicting() ? null : b.brakes().value();
+                BrakeType type = b.brakes();
                 if (type == BrakeType.HYDRAULIC_DISC) {
                     hydraulic++;
                 } else if (type == BrakeType.MECHANICAL_DISC || type == BrakeType.MECHANICAL) {

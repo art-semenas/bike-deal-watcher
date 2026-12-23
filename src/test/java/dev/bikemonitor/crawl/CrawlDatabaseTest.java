@@ -239,7 +239,7 @@ class CrawlDatabaseTest {
         TelegramProperties tp = new TelegramProperties(true, "secret-token", "c", List.of(GRAVEL), null, null, null,
                 List.of(), List.of(), Duration.ofHours(24), 5, 10);
         BuyerProperties buyer = new BuyerProperties(180, 3, new BigDecimal("300"), new BigDecimal("600"),
-                new BigDecimal(maxPrice), MechanicalDiscPolicy.REJECT, List.of(GRAVEL));
+                new BigDecimal(maxPrice), MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT, List.of(GRAVEL));
         ScoreProperties score = new ScoreProperties(25, 20, 20, 15, 10, 5);
         PreFilter preFilter = new PreFilter(buyer.toProfile());
         return new DecisionService(new AlertRepository(jdbc, mapper), new DecisionRepository(jdbc),

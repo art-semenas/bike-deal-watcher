@@ -52,6 +52,7 @@ class BuyerConfigTest {
                     assertEquals(new BigDecimal("1234"), profile.maxPriceEur());
                     assertEquals(new BigDecimal("1234"), context.getBean(TelegramProperties.class).maxPrice());
                     assertEquals(MechanicalDiscPolicy.REVIEW, profile.mechanicalDiscBrakes());
+                    assertEquals(MechanicalDiscPolicy.ACCEPT, profile.cableHydraulicDiscBrakes());
                     assertEquals(180, profile.riderHeightCm());
                 });
     }

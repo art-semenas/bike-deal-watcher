@@ -4,6 +4,7 @@ import dev.bikemonitor.alert.ReviewNotes.Note;
 import dev.bikemonitor.eval.attribute.Condition;
 import dev.bikemonitor.eval.attribute.ListingInput;
 import dev.bikemonitor.eval.attribute.UsageFacts;
+import dev.bikemonitor.eval.prefilter.CheckStatus;
 import dev.bikemonitor.eval.prefilter.PreFilterResult;
 
 import java.math.BigDecimal;
@@ -30,6 +31,14 @@ final class ViewingNotes {
 
     static List<Note> of(AlertRepository.Candidate c, PreFilterResult r, OffsetDateTime now) {
         List<Note> notes = new ArrayList<>();
+        if (r.has(PreFilterResult.BRAKES_FACTORY_HYDRAULIC)) {
+            notes.add(new Note("тип тормозов продавец не указал; с завода на этой модели гидравлические",
+                    "Ar diskiniai stabdžiai hidrauliniai?"));
+        }
+        if (r.checks().stream().anyMatch(b -> b.status() == CheckStatus.PASS
+                && b.reasonCode().equals(PreFilterResult.BRAKES_FACTORY_CABLE_HYDRAULIC))) {
+            notes.add(ReviewNotes.CABLE_HYDRAULIC);
+        }
         // with several bikes in the ad, or without its page, the text says nothing reliable about "the" bike
         if (!r.severalBikes() && (c.description() != null || !c.details().isEmpty())) {
             bike(notes, UsageFacts.read(new ListingInput(c.id(), c.url(), c.title(), c.description(), c.price(),

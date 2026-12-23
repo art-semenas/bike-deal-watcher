@@ -15,6 +15,9 @@ final class ReviewNotes {
     record Note(String text, String question) {
     }
 
+    static final Note CABLE_HYDRAULIC = new Note("тормоза с завода TRP HY/RD: гидравлические калиперы, но от рычага идёт трос",
+            "Ar stabdžiai originalūs, TRP HY/RD?");
+
     private ReviewNotes() {
     }
 
@@ -58,6 +61,9 @@ final class ReviewNotes {
                     "Ar diskiniai stabdžiai hidrauliniai, ar mechaniniai?");
             case "BRAKES_MECHANICAL" -> new Note("тормоза механические" + seen,
                     a.brakes.value() == BrakeType.MECHANICAL ? "Ar stabdžiai diskiniai, ar ratlankiniai?" : null);
+            case PreFilterResult.BRAKES_FACTORY_MECHANICAL -> new Note("тормоза, вероятно, механические: такие ставит завод на эту модель"
+                    + seen, "Ar diskiniai stabdžiai hidrauliniai, ar mechaniniai?");
+            case PreFilterResult.BRAKES_FACTORY_CABLE_HYDRAULIC -> CABLE_HYDRAULIC;
             case "WHEELS_UNKNOWN" -> new Note("размер колёс не указан", "Koks ratų dydis?");
             case "WHEELS_29_NEEDS_CHECK", "WHEELS_CONFLICT", "WHEELS_KIDS_SIZE_CONFLICT", "WHEELS_NEED_CHECK" ->
                     new Note("размер колёс нужно уточнить" + seen, "Koks tikslus ratų dydis ir padangų plotis?");
