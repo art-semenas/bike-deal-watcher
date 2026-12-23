@@ -139,6 +139,13 @@ Liquibase change sets (`src/main/resources/db/changelog/changes`) create and ext
 
 Runtime configuration is in [application.properties](src/main/resources/application.properties). Secrets are intended to come from a local `.env` or environment variables. Category URLs, crawl timing, detail scope, Telegram options, and the buyer profile are currently configured there.
 
+### Price comparison (`eval.price`)
+
+- `MarketPrices.load()` reads all gravel listings with a price, sold ones included, and builds a `Market`. `AlertService` does this once per run, only when there is something to send.
+- `Market.compare(input, result)` returns the median asking price of at least 5 similar bikes: the same model family (`ModelCatalog.family`) with a component level at most one step away, otherwise the same exact component level. Frame materials and new and used bikes are never mixed. Several-bike, wanted, frameset, shop and electric ads are left out, and so are reposts.
+- `PriceNote` writes the line in the alert. A price at least 45% below similar bikes adds a warning to "Проверить". The comparison never changes the verdict.
+- Limits: these are asking prices, and age is not considered because most ads do not state the year. A comparison by component level is rough, so the message says "примерно".
+
 ### Database backup
 
 `scripts/backup-db.ps1` saves the whole database to `backups/bikes-<date>-<time>.dump`. The app may keep running. The script never deletes old backups, and git ignores the folder.

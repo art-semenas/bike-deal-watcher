@@ -16,8 +16,8 @@ Last reviewed: 2026-12-23.
 | Order | ID | Item | Why | Size | Status |
 |---|---|---|---|---|---|
 | 1 | R1 | Database backup | Price history exists only on this computer | S | done |
-| 2 | R2 | Compare the price with similar bikes | Tells whether 500 € is cheap for that bike | M | todo |
-| 3 | R3 | Score matches from 0 to 100 | Shows which match to look at first | M | todo, after R2 |
+| 2 | R2 | Compare the price with similar bikes | Tells whether 500 € is cheap for that bike | M | done |
+| 3 | R3 | Score matches from 0 to 100 | Shows which match to look at first | M | todo |
 | 4 | R4 | Daily list of the best bikes still for sale | Alerts cover only bikes found in the last 24 hours; 22 bikes on sale match today | S | todo, after R3 |
 | 5 | R5 | Warn in Telegram when the crawler stops working | A site change or block would look like "no new bikes" | S | todo |
 | 6 | R7 | Save every decision and score | Shows why a bike was dropped and whether a rule is wrong | M | todo |
@@ -33,13 +33,8 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 - Done: `scripts/backup-db.ps1`, run by hand. How to run and restore: `PROJECT_OVERVIEW.md`, "Database backup".
 
 ### R2. Price comparison
-- Compare a bike with gravel ads in our own database, including sold and removed ones, using the last asking price. The real sale price is unknown.
-- Compare with the same model first. If there are too few, use the same groupset level and frame material. Never mix carbon with aluminium.
-- Show the median, the number of bikes and the difference: "на 15% дешевле похожих (12 объявлений)".
-- Leave out several-bike ads, framesets, wanted ads, shop ads and the bike itself.
-- Extend `ModelCatalog` with the common models. Nuroad, Grizl, Grail, Speedster and Topstone each have over 20 ads; Rove, Revolt and Esker have about 3.
-- **Default:** at least 5 similar bikes, otherwise say there is not enough data. Price never rejects a bike here.
-- **Done when:** alerts show the comparison, and a preview on real ads has been checked by hand.
+- Done: alerts show the price against similar bikes. How it works and its limits: `PROJECT_OVERVIEW.md`, "Price comparison".
+- When more ads are collected, add rarer models to `ModelCatalog.FAMILIES`.
 
 ### R3. Score
 - Weights from `bike-listing-evaluation.md`: price 25, components 20, frame/tyres/weight/year 20, condition/documents 15, brand 10, seller 5, logistics 5.
@@ -118,6 +113,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | R2: price comparison with similar bikes in alerts |
 | 2026-12-23 | R1: database backup script, restore tested |
 | 2026-12-23 | Code connected to a GitHub repository |
 | 2026-12-23 | Known fitness, hybrid and mountain models rejected |

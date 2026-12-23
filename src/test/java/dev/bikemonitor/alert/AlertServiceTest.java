@@ -2,8 +2,11 @@ package dev.bikemonitor.alert;
 
 import dev.bikemonitor.crawl.CrawlProperties;
 import dev.bikemonitor.eval.prefilter.BuyerProperties;
+import dev.bikemonitor.eval.attribute.ListingInput;
+import dev.bikemonitor.eval.prefilter.EvalRepository;
 import dev.bikemonitor.eval.prefilter.MechanicalDiscPolicy;
 import dev.bikemonitor.eval.prefilter.PreFilter;
+import dev.bikemonitor.eval.price.MarketPrices;
 import dev.bikemonitor.telegram.TelegramClient;
 import dev.bikemonitor.telegram.TelegramProperties;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +45,7 @@ class AlertServiceTest {
 
     private final AlertRepository repository = mock(AlertRepository.class);
     private final TelegramClient telegram = mock(TelegramClient.class);
+    private final EvalRepository market = mock(EvalRepository.class);
     private AlertService service;
 
     @BeforeEach
@@ -52,8 +56,9 @@ class AlertServiceTest {
                 Duration.ofHours(24), 20, Duration.ofDays(3));
         BuyerProperties buyer = new BuyerProperties(180, 3, new BigDecimal("300"), new BigDecimal("600"),
                 new BigDecimal("800"), MechanicalDiscPolicy.REJECT, List.of(GRAVEL));
-        service = new AlertService(repository, new AlertRules(tp, cp, new PreFilter(buyer.toProfile())), telegram,
-                tp, buyer);
+        PreFilter preFilter = new PreFilter(buyer.toProfile());
+        service = new AlertService(repository, new AlertRules(tp, cp, preFilter), telegram,
+                tp, buyer, new MarketPrices(market, preFilter, buyer));
         when(telegram.isConfigured()).thenReturn(true);
     }
 
@@ -167,6 +172,32 @@ class AlertServiceTest {
         verify(telegram, times(1)).sendMessage(any());
         verify(repository).recordSent(eq(drop), any());
         verify(repository).recordSent(eq(fresh), any());
+    }
+
+    private static ListingInput sold(long id, String title, String price) {
+        return new ListingInput(id, null, title, null, new BigDecimal(price), "EUR", null, GRAVEL, List.of("Naudotas"),
+                Map.of("Rėmo medžiaga", "Aliuminis"));
+    }
+
+    @Test
+    void tellsHowThePriceComparesWithSimilarBikes() throws Exception {
+        when(market.pricedListings(any())).thenReturn(List.of(sold(11, "Cube Nuroad Pro", "900"),
+                sold(12, "Cube Nuroad", "1000"), sold(13, "Cube Nuroad One", "950"), sold(14, "Cube Nuroad Ex", "1300"),
+                sold(15, "Cube Nuroad Race", "1100")));
+        var nuroad = new AlertRepository.Candidate(1, "new", "https://x/1", "Cube Nuroad gravel", new BigDecimal("500"), null,
+                "EUR", "Vilnius", List.of("Naudotas"), GOOD, List.of(GRAVEL), true, Map.of("Rėmo medžiaga", "Aliuminis"),
+                null, null);
+        when(repository.newListings(any(), any())).thenReturn(List.of(nuroad, bike(2, "new", GOOD, true)));
+
+        service.run();
+
+        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+        verify(telegram, times(2)).sendMessage(sent.capture());
+        String text = sent.getAllValues().get(0);
+        assertTrue(text.contains("на 50% дешевле похожих: обычно просят 1000 € (5 объявлений, Cube Nuroad, алюминий)"), text);
+        assertTrue(text.startsWith("✅ Подходит") && text.contains("цена намного ниже похожих"), text);
+        assertTrue(sent.getAllValues().get(1).contains("мало данных, чтобы сравнить цену"), sent.getAllValues().get(1));
+        verify(market, times(1)).pricedListings(any());
     }
 
     @Test

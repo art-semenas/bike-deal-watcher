@@ -64,7 +64,7 @@ public class AlertRules {
         return !c.detailsReady() && c.categories().stream().anyMatch(crawlProps.detailsCategories()::contains);
     }
 
-    private ListingInput toInput(AlertRepository.Candidate c) {
+    ListingInput toInput(AlertRepository.Candidate c) {
         // a listing can be in several categories: use the first one alerts are configured for
         String category = props.categories().stream().filter(c.categories()::contains).findFirst().orElse(null);
         return new ListingInput(c.id(), c.url(), c.title(), c.description(), c.price(), c.currency(), c.city(),

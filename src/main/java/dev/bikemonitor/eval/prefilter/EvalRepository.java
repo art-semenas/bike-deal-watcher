@@ -26,6 +26,15 @@ public class EvalRepository {
     }
 
     public List<ListingInput> activeListings(List<String> categories) {
+        return listings(categories, "status = 'active'", "id");
+    }
+
+    /** Listings with a price, sold and removed ones included, newest first. */
+    public List<ListingInput> pricedListings(List<String> categories) {
+        return listings(categories, "price IS NOT NULL", "id DESC");
+    }
+
+    private List<ListingInput> listings(List<String> categories, String condition, String order) {
         if (categories == null || categories.isEmpty()) {
             return List.of();
         }
@@ -35,11 +44,11 @@ public class EvalRepository {
                                  WHERE lc.listing_id = l.id) AS categories,
                                CAST(params AS text) AS params, CAST(details AS text) AS details
                           FROM listing l
-                         WHERE status = 'active'
+                         WHERE %s
                            AND EXISTS (SELECT 1 FROM listing_category lc
                                         WHERE lc.listing_id = l.id AND lc.category IN (:categories))
-                         ORDER BY id
-                        """)
+                         ORDER BY %s
+                        """.formatted(condition, order))
                 .param("categories", categories)
                 .query((rs, i) -> map(rs, categories))
                 .list();

@@ -76,7 +76,7 @@ Under `src/main/java/dev/bikemonitor/`:
 
 - `crawl`: sweeps, ad details, checking whether missing ads are gone. `skelbiu`: site client and page parsers.
 - `listing`: storage and price history.
-- `eval`: `attribute` reads facts from the text, `component` holds brand, groupset and size tables, `prefilter` holds the buyer rules (`PreFilter`, `SizeRule`, `OtherModels`, `SeveralBikes`).
+- `eval`: `attribute` reads facts from the text, `component` holds brand, groupset and size tables, `prefilter` holds the buyer rules (`PreFilter`, `SizeRule`, `OtherModels`, `SeveralBikes`), `price` compares with similar bikes.
 - `alert`: `AlertRules` decides, `AlertMessage` formats, `ReviewNotes` asks about unclear facts, `ViewingNotes` builds the "Проверить" section. `telegram`: sends.
 
 ## Rules that are easy to break

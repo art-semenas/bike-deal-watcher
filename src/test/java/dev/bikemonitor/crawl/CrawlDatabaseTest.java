@@ -135,6 +135,20 @@ class CrawlDatabaseTest {
     }
 
     @Test
+    void soldBikesAreKeptForPriceComparison() {
+        save(1, "700", GRAVEL, now.minusDays(2));
+        save(2, "800", GRAVEL, now);
+        save(3, "900", CITY, now);
+        jdbc.sql("UPDATE listing SET status = 'removed' WHERE external_id = 1").update();
+        EvalRepository repository = new EvalRepository(jdbc, mapper);
+
+        assertEquals(List.of("Bike 2", "Bike 1"),
+                repository.pricedListings(List.of(GRAVEL)).stream().map(ListingInput::title).toList());
+        assertEquals(List.of("Bike 2"),
+                repository.activeListings(List.of(GRAVEL)).stream().map(ListingInput::title).toList());
+    }
+
+    @Test
     void priceDropIsFoundOnce() {
         save(1, "700", GRAVEL, now.minusDays(2));
         save(1, "600", GRAVEL, now);

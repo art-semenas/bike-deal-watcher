@@ -3,6 +3,7 @@ package dev.bikemonitor.eval.component;
 import dev.bikemonitor.eval.text.NormalizedText;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -30,7 +31,57 @@ public final class ModelCatalog {
             e("Scott", "Speedster Gravel 30", "speedster\\s*gravel\\s*30(?![0-9])"),
             e("Kross", "Esker 2.0", "esker\\s*2(?:[.,]0)?(?![0-9])"));
 
+    /**
+     * Model families for price comparison, all versions together. Sellers' misspellings included. The gravel and
+     * the road Speedster and Addict are not separated, because sellers leave the word out. The Speedster CX is an
+     * older cyclocross bike.
+     */
+    private static final List<Entry> FAMILIES = List.of(
+            f("Cube", "Nuroad", "nuroad"),
+            f("Cube", "Cross Race", "cross\\s*race"),
+            f("Cannondale", "Topstone", "topstone"),
+            f("Merida", "Silex", "silex"),
+            f("Canyon", "Grizl", "grizl|girzl|grzil"),
+            f("Canyon", "Grail", "grail|gril(?![a-z])"),
+            f("Canyon", "Inflite", "infl[ai]te"),
+            f("Canyon", "Endurace", "enduran?ce"),
+            f("Scott", "Speedster", "^(?!.*speedster\\s*cx).*speedster"),
+            f("Scott", "Addict", "add?ict?(?![a-z0-9])"),
+            f("Specialized", "Diverge", "diverge"),
+            f("Specialized", "Crux", "crux"),
+            f("Trek", "Checkpoint", "che(?:ck|k|c)point"),
+            f("Trek", "Domane", "domane"),
+            f("Giant", "Revolt", "revolt"),
+            f("Rose", "Backroad", "bac?k?road|blackroad"),
+            f("Rose", "Blend", "blend"),
+            f("Bergamont", "Grandurance", "gran\\s?durance"),
+            f("Ridley", "Kanzo", "kanz[ou]"),
+            f("Kross", "Esker", "e[sc]ker"),
+            f("White", "GX", "gx"),
+            f("Kona", "Rove", "rove"),
+            f("Orbea", "Terra", "terra"),
+            f("Triban", "GRVL", "grvl?|gravel"),
+            f("Stevens", "Prestige", "prestige"),
+            f("Stevens", "Supreme", "supreme"),
+            f("Stevens", "Gavere", "gavere"),
+            f("KTM", "X-Strada", "x[\\s-]?strada"),
+            f("Romet", "Aspre", "aspre"),
+            f("BMC", "URS", "urs"));
+
+    private static Entry f(String brand, String name, String regex) {
+        return new Entry(new Model(brand, name), Pattern.compile("(?<![a-z0-9])(?:" + regex + ")"));
+    }
+
     private ModelCatalog() {
+    }
+
+    /** "Cube Nuroad" for any Nuroad. The text must name both the brand and the model. */
+    public static Optional<String> family(NormalizedText names) {
+        return FAMILIES.stream()
+                .filter(e -> names.plain().contains(e.model.brand().toLowerCase(Locale.ROOT)))
+                .filter(e -> e.pattern.matcher(names.plain()).find())
+                .map(e -> e.model.brand() + " " + e.model.name())
+                .findFirst();
     }
 
     /** brandName may be null; when given, only models of that brand are considered. */

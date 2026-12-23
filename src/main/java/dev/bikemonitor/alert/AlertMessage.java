@@ -1,6 +1,7 @@
 package dev.bikemonitor.alert;
 
 import dev.bikemonitor.eval.attribute.BikeAttributes;
+import dev.bikemonitor.eval.price.PriceComparison;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -17,8 +18,9 @@ final class AlertMessage {
     private AlertMessage() {
     }
 
-    static String format(AlertRepository.Candidate c, AlertRules.Decision decision, int riderHeightCm,
-                         OffsetDateTime now) {
+    /** price is null when there is nothing to compare with. */
+    static String format(AlertRepository.Candidate c, AlertRules.Decision decision, PriceComparison price,
+                         int riderHeightCm, OffsetDateTime now) {
         StringBuilder sb = new StringBuilder();
         sb.append(decision.outcome() == AlertRules.Outcome.REVIEW ? "❓ Нужно уточнить" : "✅ Подходит").append(" · ")
                 .append("price_drop".equals(c.kind()) ? "📉 цена снизилась" : "🆕 новое объявление").append('\n');
@@ -37,6 +39,9 @@ final class AlertMessage {
             sb.append(" · ").append(escape(c.city()));
         }
         sb.append('\n');
+        if (c.price() != null && !decision.result().severalBikes()) {
+            sb.append("💶 ").append(escape(price == null ? "мало данных, чтобы сравнить цену" : PriceNote.text(price))).append('\n');
+        }
 
         sb.append(decision.result().severalBikes() ? "несколько велосипедов" : size(decision.result().attributes()));
         // the size is shown above; the list card can still have an old one after the seller edits the listing
@@ -51,7 +56,10 @@ final class AlertMessage {
         // a match can still have a minor unknown (wheel size), which is not worth a question
         List<ReviewNotes.Note> notes = decision.outcome() == AlertRules.Outcome.REVIEW
                 ? ReviewNotes.unclear(decision.result(), riderHeightCm) : List.of();
-        List<ReviewNotes.Note> toCheck = ViewingNotes.of(c, decision.result(), now);
+        List<ReviewNotes.Note> toCheck = new ArrayList<>(ViewingNotes.of(c, decision.result(), now));
+        if (price != null && PriceNote.suspiciouslyCheap(price)) {
+            toCheck.add(new ReviewNotes.Note("цена намного ниже похожих: старый велосипед, скрытый дефект или обман", null));
+        }
         section(sb, "Неясно", notes);
         section(sb, "Проверить", toCheck);
         List<String> questions = Stream.concat(notes.stream(), toCheck.stream()).map(ReviewNotes.Note::question).filter(Objects::nonNull).toList();

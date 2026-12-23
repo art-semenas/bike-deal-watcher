@@ -1,6 +1,9 @@
 package dev.bikemonitor.alert;
 
 import dev.bikemonitor.eval.prefilter.BuyerProperties;
+import dev.bikemonitor.eval.price.Market;
+import dev.bikemonitor.eval.price.MarketPrices;
+import dev.bikemonitor.eval.price.PriceComparison;
 import dev.bikemonitor.telegram.TelegramClient;
 import dev.bikemonitor.telegram.TelegramProperties;
 import org.slf4j.Logger;
@@ -27,16 +30,18 @@ public class AlertService {
     private final TelegramClient telegram;
     private final TelegramProperties props;
     private final BuyerProperties buyer;
+    private final MarketPrices marketPrices;
     /** Dropped alerts already logged: every run sees the same candidates again. */
     private final Set<String> loggedDrops = new HashSet<>();
 
     public AlertService(AlertRepository repository, AlertRules rules, TelegramClient telegram,
-                        TelegramProperties props, BuyerProperties buyer) {
+                        TelegramProperties props, BuyerProperties buyer, MarketPrices marketPrices) {
         this.repository = repository;
         this.rules = rules;
         this.telegram = telegram;
         this.props = props;
         this.buyer = buyer;
+        this.marketPrices = marketPrices;
     }
 
     public void run() {
@@ -60,6 +65,7 @@ public class AlertService {
         }
 
         int sent = 0;
+        Market market = null;
         Set<String> drops = new HashSet<>();
         for (AlertRepository.Candidate c : candidates) {
             if (sent >= props.maxPerRun()) {
@@ -80,8 +86,12 @@ public class AlertService {
                 }
                 continue;
             }
+            if (market == null) {
+                market = marketPrices.load();
+            }
+            PriceComparison price = market.compare(rules.toInput(c), decision.result()).orElse(null);
             try {
-                telegram.sendMessage(AlertMessage.format(c, decision, buyer.riderHeightCm(), now));
+                telegram.sendMessage(AlertMessage.format(c, decision, price, buyer.riderHeightCm(), now));
             } catch (IOException e) {
                 log.warn("Telegram send failed, will retry next run: {}", e.getMessage());
                 return;
