@@ -17,8 +17,8 @@ Last reviewed: 2026-12-23.
 |---|---|---|---|---|---|
 | 1 | R1 | Database backup | Price history exists only on this computer | S | done |
 | 2 | R2 | Compare the price with similar bikes | Tells whether 500 € is cheap for that bike | M | done |
-| 3 | R3 | Score matches from 0 to 100 | Shows which match to look at first | M | todo |
-| 4 | R4 | Daily list of the best bikes still for sale | Alerts cover only bikes found in the last 24 hours; 22 bikes on sale match today | S | todo, after R3 |
+| 3 | R3 | Score matches from 0 to 100 | Shows which match to look at first | M | done |
+| 4 | R4 | Daily list of the best bikes still for sale | Alerts cover only bikes found in the last 24 hours; 22 bikes on sale match today | S | todo |
 | 5 | R5 | Warn in Telegram when the crawler stops working | A site change or block would look like "no new bikes" | S | todo |
 | 6 | R7 | Save every decision and score | Shows why a bike was dropped and whether a rule is wrong | M | todo |
 | 7 | R8 | Run the app in Docker | Starts with the database, no terminal needed | S | todo |
@@ -37,11 +37,8 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 - When more ads are collected, add rarer models to `ModelCatalog.FAMILIES`.
 
 ### R3. Score
-- Weights from `bike-listing-evaluation.md`: price 25, components 20, frame/tyres/weight/year 20, condition/documents 15, brand 10, seller 5, logistics 5.
-- Unknown facts lower the "how much we know" percentage, not the score.
-- Seller data is not collected, so that block is left out and the rest is rescaled.
-- **Default:** the score only sorts and informs. It hides nothing until you have seen it on real ads.
-- **Done when:** alerts show the score with its two or three main reasons, and weights are in the configuration.
+- Done: alerts show 0–100 points, how much is known, and the main reasons. Details: `PROJECT_OVERVIEW.md`, "Score".
+- Weights are `score.*` in `application.properties`. Change them after seeing the score on real alerts.
 
 ### R4. Daily list
 - One Telegram message a day with the best matches that are still for sale: score, price, comparison, link.
@@ -113,6 +110,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | R3: score 0–100 in alerts |
 | 2026-12-23 | R2: price comparison with similar bikes in alerts |
 | 2026-12-23 | R1: database backup script, restore tested |
 | 2026-12-23 | Code connected to a GitHub repository |

@@ -7,6 +7,8 @@ import dev.bikemonitor.eval.prefilter.EvalRepository;
 import dev.bikemonitor.eval.prefilter.MechanicalDiscPolicy;
 import dev.bikemonitor.eval.prefilter.PreFilter;
 import dev.bikemonitor.eval.price.MarketPrices;
+import dev.bikemonitor.eval.score.ScoreProperties;
+import dev.bikemonitor.eval.score.Scorer;
 import dev.bikemonitor.telegram.TelegramClient;
 import dev.bikemonitor.telegram.TelegramProperties;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +60,8 @@ class AlertServiceTest {
                 new BigDecimal("800"), MechanicalDiscPolicy.REJECT, List.of(GRAVEL));
         PreFilter preFilter = new PreFilter(buyer.toProfile());
         service = new AlertService(repository, new AlertRules(tp, cp, preFilter), telegram,
-                tp, buyer, new MarketPrices(market, preFilter, buyer));
+                tp, buyer, new MarketPrices(market, preFilter, buyer),
+                new Scorer(new ScoreProperties(25, 20, 20, 15, 10, 5)));
         when(telegram.isConfigured()).thenReturn(true);
     }
 
@@ -130,7 +133,7 @@ class AlertServiceTest {
         ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
         verify(telegram).sendMessage(sent.capture());
         String text = sent.getValue();
-        assertTrue(text.startsWith("❓") && text.contains("несколько велосипедов") && !text.contains("рама "), text);
+        assertTrue(text.startsWith("❓") && text.contains("несколько велосипедов") && !text.contains("рама ") && !text.contains("⭐"), text);
         assertTrue(text.contains("Kuris dviratis tiktų 180 cm ūgio žmogui"), text);
     }
 
@@ -196,6 +199,8 @@ class AlertServiceTest {
         String text = sent.getAllValues().get(0);
         assertTrue(text.contains("на 50% дешевле похожих: обычно просят 1000 € (5 объявлений, Cube Nuroad, алюминий)"), text);
         assertTrue(text.startsWith("✅ Подходит") && text.contains("цена намного ниже похожих"), text);
+        assertTrue(text.contains("⭐ Оценка: ") && text.contains(" из 100)") && text.contains("\n👍 "), text);
+        assertTrue(sent.getAllValues().get(1).contains("⭐ Оценки нет"), sent.getAllValues().get(1));
         assertTrue(sent.getAllValues().get(1).contains("мало данных, чтобы сравнить цену"), sent.getAllValues().get(1));
         verify(market, times(1)).pricedListings(any());
     }

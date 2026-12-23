@@ -2,6 +2,7 @@ package dev.bikemonitor.alert;
 
 import dev.bikemonitor.eval.attribute.BikeAttributes;
 import dev.bikemonitor.eval.price.PriceComparison;
+import dev.bikemonitor.eval.score.Score;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -18,9 +19,9 @@ final class AlertMessage {
     private AlertMessage() {
     }
 
-    /** price is null when there is nothing to compare with. */
+    /** price is null when there is nothing to compare with, score when the ad is about several bikes. */
     static String format(AlertRepository.Candidate c, AlertRules.Decision decision, PriceComparison price,
-                         int riderHeightCm, OffsetDateTime now) {
+                         Score score, int riderHeightCm, OffsetDateTime now) {
         StringBuilder sb = new StringBuilder();
         sb.append(decision.outcome() == AlertRules.Outcome.REVIEW ? "❓ Нужно уточнить" : "✅ Подходит").append(" · ")
                 .append("price_drop".equals(c.kind()) ? "📉 цена снизилась" : "🆕 новое объявление").append('\n');
@@ -41,6 +42,9 @@ final class AlertMessage {
         sb.append('\n');
         if (c.price() != null && !decision.result().severalBikes()) {
             sb.append("💶 ").append(escape(price == null ? "мало данных, чтобы сравнить цену" : PriceNote.text(price))).append('\n');
+        }
+        if (score != null) {
+            sb.append("⭐ ").append(escape(ScoreNote.text(score))).append('\n');
         }
 
         sb.append(decision.result().severalBikes() ? "несколько велосипедов" : size(decision.result().attributes()));

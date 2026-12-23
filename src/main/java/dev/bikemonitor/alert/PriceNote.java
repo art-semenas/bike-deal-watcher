@@ -6,7 +6,6 @@ import dev.bikemonitor.eval.price.PriceComparison;
 /** Tells how the price compares with similar bikes. These are asking prices, the real sale price is unknown. */
 final class PriceNote {
 
-    private static final int SAME_PERCENT = 5;
     private static final int SUSPICIOUS_PERCENT = -45;
 
     private PriceNote() {
@@ -16,7 +15,7 @@ final class PriceNote {
         // bikes of the same component level differ much more than bikes of the same model
         String about = p.model() == null ? "примерно " : "";
         int d = p.differencePercent();
-        String verdict = Math.abs(d) <= SAME_PERCENT ? "цена " + about + "как у похожих"
+        String verdict = p.samePrice() ? "цена " + about + "как у похожих"
                 : about + "на " + Math.abs(d) + (d < 0 ? "% дешевле похожих" : "% дороже похожих");
         return verdict + ": обычно просят " + p.median().toPlainString() + " € (" + p.count() + " " + ads(p.count()) + ", "
                 + (p.model() == null ? "оборудование уровня " + level(p.level()) : p.model()) + ", " + material(p.material()) + ")";

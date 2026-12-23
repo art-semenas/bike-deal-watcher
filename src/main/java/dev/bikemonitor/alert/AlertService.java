@@ -1,9 +1,12 @@
 package dev.bikemonitor.alert;
 
+import dev.bikemonitor.eval.attribute.ListingInput;
 import dev.bikemonitor.eval.prefilter.BuyerProperties;
 import dev.bikemonitor.eval.price.Market;
 import dev.bikemonitor.eval.price.MarketPrices;
 import dev.bikemonitor.eval.price.PriceComparison;
+import dev.bikemonitor.eval.score.Score;
+import dev.bikemonitor.eval.score.Scorer;
 import dev.bikemonitor.telegram.TelegramClient;
 import dev.bikemonitor.telegram.TelegramProperties;
 import org.slf4j.Logger;
@@ -31,17 +34,20 @@ public class AlertService {
     private final TelegramProperties props;
     private final BuyerProperties buyer;
     private final MarketPrices marketPrices;
+    private final Scorer scorer;
     /** Dropped alerts already logged: every run sees the same candidates again. */
     private final Set<String> loggedDrops = new HashSet<>();
 
     public AlertService(AlertRepository repository, AlertRules rules, TelegramClient telegram,
-                        TelegramProperties props, BuyerProperties buyer, MarketPrices marketPrices) {
+                        TelegramProperties props, BuyerProperties buyer, MarketPrices marketPrices,
+                        Scorer scorer) {
         this.repository = repository;
         this.rules = rules;
         this.telegram = telegram;
         this.props = props;
         this.buyer = buyer;
         this.marketPrices = marketPrices;
+        this.scorer = scorer;
     }
 
     public void run() {
@@ -89,9 +95,11 @@ public class AlertService {
             if (market == null) {
                 market = marketPrices.load();
             }
-            PriceComparison price = market.compare(rules.toInput(c), decision.result()).orElse(null);
+            ListingInput input = rules.toInput(c);
+            PriceComparison price = market.compare(input, decision.result()).orElse(null);
+            Score score = scorer.score(input, decision.result(), price, now.getYear()).orElse(null);
             try {
-                telegram.sendMessage(AlertMessage.format(c, decision, price, buyer.riderHeightCm(), now));
+                telegram.sendMessage(AlertMessage.format(c, decision, price, score, buyer.riderHeightCm(), now));
             } catch (IOException e) {
                 log.warn("Telegram send failed, will retry next run: {}", e.getMessage());
                 return;

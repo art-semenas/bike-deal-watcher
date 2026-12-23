@@ -1,5 +1,6 @@
 package dev.bikemonitor.eval.prefilter;
 
+import dev.bikemonitor.eval.score.ScoreProperties;
 import dev.bikemonitor.telegram.TelegramProperties;
 
 import org.junit.jupiter.api.Test;
@@ -11,13 +12,23 @@ import org.springframework.context.annotation.Configuration;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /** Binds the real application.properties, without a database. */
 class BuyerConfigTest {
 
     @Configuration
-    @EnableConfigurationProperties({BuyerProperties.class, TelegramProperties.class})
+    @EnableConfigurationProperties({BuyerProperties.class, TelegramProperties.class, ScoreProperties.class})
     static class Props {
+    }
+
+    @Test
+    void scoreWeightsComeFromTheConfiguration() {
+        var runner = new ApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
+                .withUserConfiguration(Props.class);
+        runner.withPropertyValues("score.price=40").run(context ->
+                assertEquals(new ScoreProperties(40, 20, 20, 15, 10, 5), context.getBean(ScoreProperties.class)));
+        runner.withPropertyValues("score.brand=-1").run(context -> assertNotNull(context.getStartupFailure()));
     }
 
     @Test

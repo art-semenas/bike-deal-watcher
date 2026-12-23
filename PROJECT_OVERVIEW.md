@@ -146,6 +146,14 @@ Runtime configuration is in [application.properties](src/main/resources/applicat
 - `PriceNote` writes the line in the alert. A price at least 45% below similar bikes adds a warning to "Проверить". The comparison never changes the verdict.
 - Limits: these are asking prices, and age is not considered because most ads do not state the year. A comparison by component level is rough, so the message says "примерно".
 
+### Score (`eval.score`)
+
+- `Scorer.score(input, result, price, year)` gives a bike that passed the rules 0–100 points. It never rejects or hides anything.
+- Block weights are `score.*` in the configuration: price 25, components 20, frame 20, condition 15, brand 10, logistics 5. The split inside a block and the scales are in `Scorer`. Seller data is not collected, so that block of the original plan is missing.
+- An unknown fact is left out instead of counting as bad. `Score.knownPercent` shows how much of the weight is known; below 40% the alert says "Оценки нет" instead of a number.
+- Mentioned damage takes 10 points off. An ad with several bikes gets no score.
+- `ScoreNote` explains it in words: a verdict (отличный from 75, хороший from 65, средний from 50, otherwise слабый), up to three facts that raised the score and three that lowered it, and how reliable it is (высокая from 75% known, средняя from 55%).
+
 ### Database backup
 
 `scripts/backup-db.ps1` saves the whole database to `backups/bikes-<date>-<time>.dump`. The app may keep running. The script never deletes old backups, and git ignores the folder.

@@ -10,4 +10,11 @@ import java.math.BigDecimal;
  */
 public record PriceComparison(String model, Integer level, Material material, int count, BigDecimal median,
                               int differencePercent) {
+
+    private static final int SAME_PERCENT = 5;
+
+    /** Too small a difference to call the bike cheaper or more expensive. */
+    public boolean samePrice() {
+        return Math.abs(differencePercent) <= SAME_PERCENT;
+    }
 }
