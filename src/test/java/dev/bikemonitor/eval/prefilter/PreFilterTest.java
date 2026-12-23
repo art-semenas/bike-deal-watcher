@@ -75,7 +75,7 @@ class PreFilterTest {
 
     @Test
     void kidsWheelWithAdultFrameIsDataErrorNotFail() {
-        ListingInput adult = new ListingInput(1, null, "Scott Metrix gravel", "Tvarkingas",
+        ListingInput adult = new ListingInput(1, null, "Scott Speedster gravel", "Tvarkingas",
                 new BigDecimal("550"), "EUR", "Vilnius", GRAVEL, List.of(),
                 Map.of("Ratų dydis", "24″", "Rėmo dydis", "56 cm"));
         PreFilterResult r = filter.evaluate(adult);

@@ -170,6 +170,46 @@ class BuyerRulesTest {
         assertEquals(expected, check(run(profile(180, policy), "Gravel", brakes, "700"), "brakes").status());
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            // the model is in the title
+            "Specialized Sirrus carbon, Kita, , FAIL",
+            "Cube Nulane C:62 SLX (2027m), Cube, , FAIL",
+            "Cube SL Road Pro, Cube, Sl Road Pro, FAIL",
+            "Fx Sport 5 karbon, Trek, FX sport 5, FAIL",
+            "Trek Fx7.5 hibridinis dviratis, Kita, , FAIL",
+            "Tvarkingas hibridinis dviratis Scott Sub Cross 40, Scott, Scoot Sub cross, FAIL",
+            "MTB Dviratis Cube Elite C:62 One 29 (2025)dydis M, Cube, Elite C:62 ONE, FAIL",
+            // only the model field tells, or the seller calls it gravel
+            "Велосипед, Merida, Speeder 200, FAIL",
+            "Parduodu naudotą prižiurėta gravel dviratį yra ped, Merida, Merida speeder gravel, FAIL",
+            // similar names of real gravel, cyclocross and unclear bikes
+            "Scott Speedster Gravel 30, Scott, Speedster gravel 30, PASS",
+            "Cube Cross Race Pro 58 dydis, Cube, cross race PRO, PASS",
+            "Cube Nuroad C:62 Race, Cube, Nuroad, PASS",
+            "Merida Cyclo Cross 500, Merida, 500 Cyclo Cross, PASS",
+            "KTM X Strada Elite, KTM, X STRADA ELITE, PASS",
+            "Giant Toughroad 3, Giant, Toughroad 3, PASS",
+            "Canyon Endurace Allroad, Canyon, Endurace Allroad, PASS",
+            // several bikes: another one may be a gravel bike
+            "Scott metrix XL + Canyon L ir S Gravel/fitness, Cube, , PASS"})
+    void knownFitnessAndMountainModelsAreNotGravel(String title, String maker, String model, CheckStatus status) {
+        Map<String, String> details = model == null ? Map.of("Gamintojas", maker)
+                : Map.of("Gamintojas", maker, "Modelis", model);
+        ListingInput in = new ListingInput(0, null, title, null, new BigDecimal("700"), "EUR", null, GRAVEL,
+                List.of(), details);
+        PreFilterResult.Check type = check(new PreFilter(profile(180, MechanicalDiscPolicy.REJECT)).evaluate(in), "type");
+        assertEquals(status, type.status(), type.reasonCode());
+        assertEquals(status == CheckStatus.FAIL, type.reasonCode().equals("TYPE_OTHER_MODEL"));
+    }
+
+    @Test
+    void anotherModelInTheDescriptionDoesNotMatter() {
+        PreFilterResult r = run(profile(180, MechanicalDiscPolicy.REJECT), "Merida Silex 400",
+                "Keičiu į Merida Speeder", "700");
+        assertEquals(CheckStatus.PASS, check(r, "type").status());
+    }
+
     @Test
     void marketSummaryCountsBrakesPerPriceLimit() {
         BuyerProfile p = profile(180, MechanicalDiscPolicy.REJECT);

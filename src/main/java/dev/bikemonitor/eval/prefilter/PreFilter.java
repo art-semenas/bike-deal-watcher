@@ -46,8 +46,8 @@ public final class PreFilter {
         List<String> warnings = new ArrayList<>();
 
         checks.add(price(in));
-        checks.add(type(in, a));
         Optional<String> several = SeveralBikes.find(in.title());
+        checks.add(type(in, a, several.isPresent()));
         if (several.isPresent()) {
             // one of the bikes may fit even if the facts that were read say otherwise, and the other way round
             checks.add(check("several", CheckStatus.UNKNOWN, PreFilterResult.SEVERAL_BIKES, several.get()));
@@ -97,7 +97,7 @@ public final class PreFilter {
         return check("price", CheckStatus.PASS, "PRICE_IN_RANGE", shown);
     }
 
-    private PreFilterResult.Check type(ListingInput in, BikeAttributes a) {
+    private PreFilterResult.Check type(ListingInput in, BikeAttributes a, boolean severalBikes) {
         NormalizedText title = TextNormalizer.normalize(in.title());
         KeywordRule.Hit wanted = Keywords.WANTED.firstPositive(title);
         if (wanted != null) {
@@ -106,6 +106,11 @@ public final class PreFilter {
         KeywordRule.Hit frameset = Keywords.FRAMESET.firstPositive(title);
         if (frameset != null) {
             return check("type", CheckStatus.FAIL, "TYPE_FRAMESET", title.span(frameset.start(), frameset.end()));
+        }
+        // in an ad with several bikes another one may still be a gravel bike
+        Optional<String> otherModel = severalBikes ? Optional.empty() : OtherModels.find(in);
+        if (otherModel.isPresent()) {
+            return check("type", CheckStatus.FAIL, "TYPE_OTHER_MODEL", otherModel.get());
         }
         Fact<BikeType> bt = a.bikeType;
         if (bt.known() && (bt.value() == BikeType.GRAVEL || bt.value() == BikeType.CYCLOCROSS)) {
