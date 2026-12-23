@@ -61,6 +61,8 @@ final class ReviewNotes {
             case "WHEELS_UNKNOWN" -> new Note("размер колёс не указан", "Koks ratų dydis?");
             case "WHEELS_29_NEEDS_CHECK", "WHEELS_CONFLICT", "WHEELS_KIDS_SIZE_CONFLICT", "WHEELS_NEED_CHECK" ->
                     new Note("размер колёс нужно уточнить" + seen, "Koks tikslus ratų dydis ir padangų plotis?");
+            case "CONDITION_BROKEN_PART" -> new Note("в описании сказано о поломке" + seen,
+                    "Kas neveikia arba sugadinta ir kiek kainuotų remontas?");
             case "CONDITION_UNKNOWN" -> new Note("состояние не указано", "Kokia dviračio būklė, ar yra defektų?");
             default -> new Note(c.name() + ": " + c.reasonCode() + seen, null);
         };

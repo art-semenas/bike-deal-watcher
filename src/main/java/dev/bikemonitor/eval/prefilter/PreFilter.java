@@ -222,6 +222,11 @@ public final class PreFilter {
                 }
             }
         }
+        for (Signal s : a.signals) {
+            if (!s.negated() && s.type() == SignalType.BROKEN) {
+                return check("condition", CheckStatus.UNKNOWN, "CONDITION_BROKEN_PART", s.evidence());
+            }
+        }
         if (a.condition.known()) {
             return check("condition", CheckStatus.PASS, "CONDITION_KNOWN", a.condition.evidence());
         }

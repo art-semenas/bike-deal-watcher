@@ -100,6 +100,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | Rejected ads checked by hand, four wrong rules fixed (maker, Ridley sizes, brakes, broken part) |
 | 2026-12-23 | Frame size charts moved from the code to `frame-sizes.csv` |
 | 2026-12-23 | Frame size charts for 18 more brands and for Trek letter sizes |
 | 2026-12-23 | Brake type read from the text when the site says only "disc" |

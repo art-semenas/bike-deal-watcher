@@ -92,7 +92,7 @@ class PreFilterTest {
     @Test
     void conditionFailsAndWarnings() {
         assertEquals("CONDITION_PARTS_ONLY", check(run("Gravel", "parduodu dalims", "700", GRAVEL), "condition").reasonCode());
-        assertEquals("CONDITION_NOT_WORKING", check(run("Gravel", "neveikia pavaros", "700", GRAVEL), "condition").reasonCode());
+        assertEquals("CONDITION_NOT_WORKING", check(run("Gravel", "dviratis neveikia", "700", GRAVEL), "condition").reasonCode());
         assertEquals("CONDITION_ACCIDENT", check(run("Gravel", "po avarijos", "700", GRAVEL), "condition").reasonCode());
 
         PreFilterResult negated = run("Gravel", "nebuvo avarijų, be įtrūkimų, naudotas", "700", GRAVEL);
@@ -102,6 +102,19 @@ class PreFilterTest {
         PreFilterResult fall = run("Gravel", "kartą nukrito, naudotas", "700", GRAVEL);
         assertEquals(CheckStatus.PASS, check(fall, "condition").status());
         assertTrue(fall.warnings().contains("FALL_MENTIONED"));
+    }
+
+    @Test
+    void brokenPartNeedsAQuestionAndIsNoReject() {
+        for (String text : List.of("naudotas, neveikia pavaros", "Dviračio pavaros neveikia", "Dviratis turi sugadintą sriegį",
+                "Dviračių arena nurodo remonto kainą 20 eur: Sugadinto švaistiklio sriegio remontas.")) {
+            PreFilterResult.Check c = check(run("Gravel", text, "700", GRAVEL), "condition");
+            assertEquals("CONDITION_BROKEN_PART", c.reasonCode(), text);
+            assertEquals(CheckStatus.UNKNOWN, c.status());
+        }
+        for (String text : List.of("Dviratis yra sugedęs", "sugadintas dviratis", "The bike is not working")) {
+            assertEquals("CONDITION_NOT_WORKING", check(run("Gravel", text, "700", GRAVEL), "condition").reasonCode(), text);
+        }
     }
 
     @Test

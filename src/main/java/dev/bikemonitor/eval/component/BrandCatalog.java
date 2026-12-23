@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 /**
  * Brand names and their liquidity tier (section 5 of the scoring spec). Edit the lists to tune. Brands with tier UNKNOWN
- * are listed for their size charts only and get no points for the brand.
+ * get no points for the brand: they are listed for their size charts, or to notice that the seller chose a wrong maker.
  */
 public final class BrandCatalog {
 
@@ -49,6 +49,15 @@ public final class BrandCatalog {
             e("Megamo", BrandTier.UNKNOWN, "megamo", false),
             e("Niner", BrandTier.UNKNOWN, "niner", false),
             e("Triban", BrandTier.UNKNOWN, "triban", false),
+            // no size chart was found for these
+            e("Bulls", BrandTier.UNKNOWN, "bulls", false),
+            e("Fuji", BrandTier.UNKNOWN, "fuji", false),
+            e("Gekko", BrandTier.UNKNOWN, "gekko", false),
+            e("Kona", BrandTier.UNKNOWN, "kona", false),
+            e("Mondraker", BrandTier.UNKNOWN, "mondraker", false),
+            e("Stevens", BrandTier.UNKNOWN, "stevens", false),
+            e("Whyte", BrandTier.UNKNOWN, "whyte", false),
+            e("Superior", BrandTier.UNKNOWN, "superior", true),
             e("BH", BrandTier.UNKNOWN, "bh", true),
             e("Diamant", BrandTier.UNKNOWN, "diamant", true),
             e("Ghost", BrandTier.UNKNOWN, "ghost", true),

@@ -66,7 +66,9 @@ class BuyerRulesTest {
             "180, Trek Checkpoint Alr 4 dydis L, UNKNOWN, SIZE_BRAND_CHART",
             "180, White GX Ltd dydis S, UNKNOWN, SIZE_BRAND_CHART",
             "180, Rose Backroad 2024 dydis L, UNKNOWN, SIZE_BRAND_CHART",
+            "180, Ridley L dydis Shimano GRX, UNKNOWN, SIZE_BRAND_CHART",
             // both charts reject
+            "180, Gravel Dviratis Ridley dydis XL, FAIL, SIZE_BRAND_CHART",
             "180, Trek checkpoint alr 4 gen 3 2026m dydis XL, FAIL, SIZE_BRAND_CHART",
             // one fits, the other is a near miss
             "180, KTM gravelator 25 dydis M, PASS, SIZE_BRAND_CHART",

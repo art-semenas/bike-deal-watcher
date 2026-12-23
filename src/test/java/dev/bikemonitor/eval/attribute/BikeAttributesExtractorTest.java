@@ -88,6 +88,31 @@ class BikeAttributesExtractorTest {
         assertTrue(brand("Specialized", "Dydis", "Tvarkingas BMC Streetracer SR01 dviratis.").conflicting());
     }
 
+    /** A real ad: the maker is wrong, the model field names the right one. */
+    @Test
+    void anotherBrandInTheModelFieldMakesTheMakerUnclear() {
+        assertTrue(brandWithModel("Canyon", "Gekko FORCE GRV").conflicting());
+        assertFalse(brandWithModel("Canyon", "Canyon Grail").conflicting());
+        assertFalse(brandWithModel("Scott", "Speedster Gravel 30").conflicting());
+        Fact<Brand> diamant = brandWithModel("Trek", "Diamant 137");
+        assertEquals("Diamant", diamant.value().name());
+        assertFalse(diamant.conflicting());
+    }
+
+    private Fact<Brand> brandWithModel(String maker, String model) {
+        return extractor.extract(new ListingInput(1, null, "Gravel dviratis", "Naudotas", new BigDecimal("700"), "EUR", null,
+                "gravel-krosiniai-dviraciai", List.of(), Map.of("Gamintojas", maker, "Modelis", model))).brand;
+    }
+
+    @Test
+    void brakeTypeAfterTheModelIsRead() {
+        assertEquals(BrakeType.HYDRAULIC_DISC, brakes("Diskiniai", "Canyon Grail AL 6",
+                "Rėmas: Canyon Grail AL Disc. Stabdžiai: Shimano GRX RX400, hidrauliniai").value());
+        // the word is about the fork here
+        assertEquals(BrakeType.DISC_UNSPECIFIED, brakes("Diskiniai", "Gravel",
+                "Stabdžiai geri. Ratai 28, naujos padangos ir grandinė. Šakė hidraulinė.").value());
+    }
+
     @Test
     void diamantIsSoldAsTrek() {
         Fact<Brand> b = brand("Trek", "Trek Diamant Nhoma Pro GRX 2x12 2026", "Labai mažai naudotas");

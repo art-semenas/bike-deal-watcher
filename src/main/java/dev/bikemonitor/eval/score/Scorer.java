@@ -68,7 +68,8 @@ public class Scorer {
             return Optional.empty();
         }
         double points = 100 * parts.stream().mapToDouble(p -> p.weight() * p.value()).sum() / known;
-        boolean damage = a.hasSignal(SignalType.FALL) || a.hasSignal(SignalType.DENT) || a.hasSignal(SignalType.CRACK);
+        boolean damage = a.hasSignal(SignalType.BROKEN) || a.hasSignal(SignalType.FALL)
+                || a.hasSignal(SignalType.DENT) || a.hasSignal(SignalType.CRACK);
         if (damage) {
             points -= DAMAGE_PENALTY;
         }

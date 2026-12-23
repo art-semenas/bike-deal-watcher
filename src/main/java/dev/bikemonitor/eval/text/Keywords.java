@@ -25,8 +25,12 @@ public final class Keywords {
     // condition signals
     public static final KeywordRule PARTS_ONLY = KeywordRule.plain(
             "dalims|dalimis|detalems|for\\s+parts|parts\\s+only|spare\\s+parts");
+    private static final String BROKEN_WORDS = "(?:neveik\\w*|sugedes|sugedus\\w*|sugadint\\w*|broken|not\\s+working)";
+    public static final KeywordRule BROKEN = KeywordRule.plain(BROKEN_WORDS);
+    /** The bike itself does not work: "dviratis neveikia", but not "dviracio pavaros neveikia". */
     public static final KeywordRule NOT_WORKING = KeywordRule.plain(
-            "neveikia\\w*|sugedes|sugedusi|sugadint\\w*|broken|not\\s+working");
+            "(?:dvirat(?:is|i)|bike|bicycle)\\s+(?:(?:yra|siuo\\s+metu|is)\\s+)?" + BROKEN_WORDS
+                    + "|" + BROKEN_WORDS + "\\s+(?:dvirat(?:is|i)|bike|bicycle)(?![a-z0-9])");
     public static final KeywordRule CRASH = KeywordRule.negatable("avarij\\w*|accident\\w*|crash\\w*");
     public static final KeywordRule FALL = KeywordRule.negatable("nukrit\\w*|krito|parkrit\\w*|fell(?![a-z0-9])|fallen");
     public static final KeywordRule DENT = KeywordRule.negatable("ilenk\\w*|dent(?:ed|s)?(?![a-z0-9])");

@@ -134,9 +134,10 @@ public final class AttributeExtractor {
         return Fact.unknown();
     }
 
+    /** The model may stand in between: "Stabdziai: Shimano GRX RX400, hidrauliniai". */
     private static boolean nearBrakeWord(NormalizedText t, KeywordRule.Hit h) {
         String s = t.plain();
-        String window = s.substring(Math.max(0, h.start() - 25), Math.min(s.length(), h.end() + 25));
+        String window = s.substring(Math.max(0, h.start() - 40), Math.min(s.length(), h.end() + 25));
         return window.contains("stabd") || window.contains("brake") || window.contains("disk") || window.contains("disc");
     }
 
@@ -449,6 +450,7 @@ public final class AttributeExtractor {
     private static void addSignals(List<Signal> out, NormalizedText t, Source src) {
         Object[][] rules = {
                 {Keywords.PARTS_ONLY, SignalType.PARTS_ONLY}, {Keywords.NOT_WORKING, SignalType.NOT_WORKING},
+                {Keywords.BROKEN, SignalType.BROKEN},
                 {Keywords.CRASH, SignalType.CRASH}, {Keywords.FALL, SignalType.FALL},
                 {Keywords.DENT, SignalType.DENT}, {Keywords.CRACK, SignalType.CRACK}};
         for (Object[] r : rules) {

@@ -67,7 +67,7 @@ Required for every change to rules or alerts; tests alone have missed real mista
 - runs `new PreFilter(new BuyerProfile(...)).evaluate(input)` with the current `buyer.*` values, skipping ads without a description;
 - writes the totals and the affected ads to a file. Run it with `"-Dtest=PreviewTmpTest"`.
 
-Tell the owner which bikes changed result. On 2026-12-23 there were 29 matches, 49 unclear and 292 rejected.
+Tell the owner which bikes changed result. On 2026-12-23 there were 30 matches, 50 unclear and 292 rejected.
 
 For quick questions: `docker exec bike-monitor-db-1 psql -U bikes -d bikes -c "select ..."`.
 
@@ -89,6 +89,8 @@ Under `src/main/java/dev/bikemonitor/`:
 - Frame size depends on brand and rider height. The same letter means different sizes. The charts are in `src/main/resources/frame-sizes.csv`, one line per size and chart, always with a source. One size can have several charts; it is rejected only if all of them reject it. A new brand also needs an entry in `BrandCatalog`. Never invent a chart: without one the size stays unclear. A mistake in the file stops the start of the app and names the line.
 - `OtherModels` lists only models that are never gravel bikes. When in doubt, leave a model out.
 - An ad is marked removed only when its own page says so, not because a sweep missed it.
+- Sellers choose a wrong maker from the list. If the model field or the title names another brand, the brand is unclear and no size chart is used.
+- A broken part makes an ad unclear; only "the bike does not work" rejects it.
 - Read ads literally: sellers mention other bikes, replaced parts and tyre mileage in descriptions. "Mechaninės" and "mechaninis" are about the gears, "mechaniniai" about the brakes.
 - Database changes: add the next `changes/NNN-name.sql` (next free: `013`) and list it in `db.changelog-master.yaml`. Never edit one that has run.
 

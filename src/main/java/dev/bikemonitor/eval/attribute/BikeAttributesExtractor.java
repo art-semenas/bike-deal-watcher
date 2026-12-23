@@ -35,9 +35,12 @@ public final class BikeAttributesExtractor {
         BikeAttributes r = new BikeAttributes();
         List<Contradiction> c = r.contradictions;
 
+        // sellers pick a wrong maker from the list and then write the right one in the model field
+        Fact<Brand> inModel = s.model.known()
+                ? AttributeExtractor.brand(TextNormalizer.normalize(s.model.value()), s.model.source()) : Fact.unknown();
         boolean brandIsClear = s.brand.known() && t.brand.known() && brandsCompatible(s.brand.value(), t.brand.value());
         r.brand = pickExact("brand", c, BikeAttributesExtractor::brandsCompatible, BikeAttributesExtractor::exactBrand,
-                s.brand, brandIsClear ? Fact.unknown() : d.brand, t.brand);
+                s.brand, inModel, brandIsClear ? Fact.unknown() : d.brand, t.brand);
         r.model = pick("model", c, (a, b) -> a.equalsIgnoreCase(b), s.model, d.model, t.model);
         r.modelYear = pick("model_year", c, Objects::equals, s.modelYear, d.modelYear, t.modelYear);
         r.frameSizeCm = pick("frame_size_cm", c, Objects::equals, s.frameSizeCm, d.frameSizeCm, t.frameSizeCm);

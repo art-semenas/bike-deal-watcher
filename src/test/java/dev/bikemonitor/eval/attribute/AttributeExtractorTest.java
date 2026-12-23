@@ -130,7 +130,8 @@ class AttributeExtractorTest {
         assertFalse(a.hasSignal(SignalType.CRACK));
         assertFalse(a.hasSignal(SignalType.FALL));
         assertTrue(text("parduodu dalims").hasSignal(SignalType.PARTS_ONLY));
-        assertTrue(text("neveikia pavaros").hasSignal(SignalType.NOT_WORKING));
+        assertTrue(text("neveikia pavaros").hasSignal(SignalType.BROKEN));
+        assertFalse(text("neveikia pavaros").hasSignal(SignalType.NOT_WORKING));
         assertTrue(text("yra įlenkimas ant vamzdžio").hasSignal(SignalType.DENT));
     }
 
