@@ -1,6 +1,7 @@
 package dev.bikemonitor.crawl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.bikemonitor.SingleInstance;
 import dev.bikemonitor.alert.AlertRepository;
 import dev.bikemonitor.alert.AlertRules;
 import dev.bikemonitor.alert.DecisionRepository;
@@ -300,6 +301,25 @@ class CrawlDatabaseTest {
         alerts.release(bike.id()); // a delivered alert stays
         assertEquals(0, alerts.interrupted().size());
         assertEquals(0, alerts.newListings(List.of(GRAVEL), now.minusHours(1)).size());
+    }
+
+    // --- one copy of the app
+
+    @Test
+    void secondCopyGetsItsTurnOnlyAfterTheFirstStops() throws Exception {
+        try (SingleInstance first = copyOfTheApp(); SingleInstance second = copyOfTheApp()) {
+            assertTrue(first.acquire());
+            assertTrue(first.acquire());
+            assertFalse(second.acquire());
+
+            first.close();
+            assertTrue(second.acquire());
+            assertFalse(first.acquire());
+        }
+    }
+
+    private static SingleInstance copyOfTheApp() {
+        return new SingleInstance(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
     }
 
     // --- problem reports

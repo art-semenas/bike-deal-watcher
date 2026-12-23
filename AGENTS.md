@@ -37,11 +37,12 @@ If they disagree: the code and configuration are right, then this file, then `RO
 
 ## The app is usually running
 
-The owner starts it with `mvn spring-boot:run`, so it runs from `target/classes`. Therefore:
+It runs in Docker (`docker compose up -d --build`, service `app`) or with `mvn spring-boot:run` from `target/classes`. Therefore:
 
 - **Do not run Maven in the project folder.** Copy `pom.xml` and `src` to a new temporary folder and build there.
-- **Do not start a second copy of the app**, not even for `--eval.prefilter-report=true`: that also starts crawling and alerts. Locks work only inside one process.
-- Do not stop the owner's app. Tell them to restart it when a change needs that.
+- **Do not start a second copy of the app**, not even for `--eval.prefilter-report=true`: that also starts crawling and alerts. A second copy only waits (`SingleInstance`, a database lock), but do not rely on it.
+- Do not stop the owner's app. Tell them to restart it when a change needs that: `docker compose up -d --build` after a code change, `docker compose restart app` after a change in `application.properties`.
+- To test the image, use a temporary copy, another project name (`-p`), an empty `.env` and an `internal: true` network, so that it reaches neither the site nor Telegram.
 
 ## Tests
 

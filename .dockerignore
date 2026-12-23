@@ -1,0 +1,4 @@
+# only what the build needs, so that .env and backups never get into an image
+*
+!pom.xml
+!src/main

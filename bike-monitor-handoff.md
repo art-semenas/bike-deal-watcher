@@ -23,10 +23,10 @@
 
 - Java 21, Spring Boot 3.4.1, Maven, PostgreSQL 17 в Docker Compose, Liquibase (liquibase-core), JdbcClient (без JPA), Jsoup 1.18.3, `java.net.http.HttpClient`, Jackson.
 - Пакеты: `dev.bikemonitor` (точка входа), `crawl`, `skelbiu`, `listing`, `telegram`, `alert` и `eval` с подпакетами `text`, `component`, `attribute`, `prefilter` (правила, Phase 2).
-- Пользователь работает на Windows в PowerShell. Запуск: `mvn spring-boot:run` из корня проекта.
+- Пользователь работает на Windows в PowerShell. Запуск: `docker compose up -d --build` (приложение и база) или `mvn spring-boot:run` из корня проекта. Одновременно работает только одна копия (`SingleInstance`).
 - Кавычки в PowerShell: `mvn spring-boot:run "-Dspring-boot.run.arguments=--telegram.send-test=true"`.
 - Секреты в файле `.env` в корне проекта (без кавычек, без пробелов вокруг `=`): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. Подключается строкой `spring.config.import=optional:file:.env[.properties]`. `.env` в `.gitignore`, шаблон в `.env.example`.
-- Если порт 5432 занят локальным PostgreSQL, перенести контейнер на 5433 и поменять `spring.datasource.url`. При ошибке пароля после смены переменных помогает `docker compose down -v` (данные в томе пропадут).
+- Если порт 5432 занят локальным PostgreSQL, перенести контейнер на 5433 и поменять `spring.datasource.url`. Не запускать `docker compose down -v`: команда удаляет всю базу.
 
 ## 3. Правила работы с сайтом (важно соблюдать)
 
@@ -241,7 +241,9 @@ Golden dataset из 50 объявлений (реальные тексты бе�
 ## 15. Полезные команды
 
 ```powershell
-docker compose up -d
+docker compose up -d --build   # база и приложение
+docker compose logs -f app
+docker compose stop app        # перед запуском через mvn
 mvn test
 mvn spring-boot:run
 mvn spring-boot:run "-Dspring-boot.run.arguments=--crawl.full-on-startup=true"

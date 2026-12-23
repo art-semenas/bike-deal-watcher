@@ -11,6 +11,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class BikeMonitorApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(BikeMonitorApplication.class, args);
+        SpringApplication app = new SpringApplication(BikeMonitorApplication.class);
+        app.addInitializers(context -> SingleInstance.waitForTurn(context.getEnvironment()));
+        app.run(args);
     }
 }

@@ -21,7 +21,7 @@ Last reviewed: 2026-12-23.
 | 4 | R4 | Daily list of the best bikes still for sale | Alerts cover only bikes found in the last 24 hours; 22 bikes on sale match today | S | done |
 | 5 | R5 | Warn in Telegram when the crawler stops working | A site change or block would look like "no new bikes" | S | done |
 | 6 | R7 | Save every decision and score | Shows why a bike was dropped and whether a rule is wrong | M | done |
-| 7 | R8 | Run the app in Docker | Starts with the database, no terminal needed | S | todo |
+| 7 | R8 | Run the app in Docker | Starts with the database, no terminal needed | S | done |
 | 8 | R6 | Find gravel bikes filed under other categories | A few suitable ads are never evaluated | M | todo |
 | 9 | R9 | AI extraction for ads the rules cannot read | Fewer "Нужно уточнить" | L | todo, needs you |
 
@@ -56,8 +56,7 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 - Done: the result, reasons, price, score and rules version of every bike are saved when they change, and a crash cannot send the same alert twice. Queries: `PROJECT_OVERVIEW.md`, "Saved decisions".
 
 ### R8. Docker
-- Add the app to `docker-compose.yml` next to the database. Secrets stay in `.env`.
-- **Done when:** `docker compose up -d` starts everything and restarts it after a reboot. Only one copy of the app may run.
+- Done: `docker compose up -d --build` starts the database and the app, both come back after a crash or reboot, and a second copy waits. Details: `PROJECT_OVERVIEW.md`, "Running in Docker".
 
 ### R9. AI extraction
 - Only for facts the rules left unknown. AI reads facts; ordinary code still decides.
@@ -104,6 +103,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | R8: the app runs in Docker, only one copy works |
 | 2026-12-23 | R7: saved decisions, no repeated alerts after a crash |
 | 2026-12-23 | R5: Telegram warning when the site cannot be read |
 | 2026-12-23 | R4: daily list of the best bikes still for sale |

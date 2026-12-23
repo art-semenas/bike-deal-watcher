@@ -9,6 +9,32 @@ services:
       - "5432:5432"
     volumes:
       - bikes-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bikes", "-d", "bikes"]
+      interval: 5s
+      retries: 12
+    # also after a reboot, once Docker Desktop has started
+    restart: unless-stopped
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    # Telegram token and chat id
+    env_file: .env
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/bikes
+      TZ: Europe/Vilnius
+    volumes:
+      # after changing application.properties "docker compose restart app" is enough
+      - ./src/main/resources:/app/config:ro
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
 volumes:
   bikes-data:

@@ -184,6 +184,22 @@ docker exec bike-monitor-db-1 psql -U bikes -d bikes -c "select decided_at, titl
 
 An alert is written to `notification` before it is sent and marked `delivered` afterwards; unique indexes allow one `new` alert per bike and one `price_drop` per price. After a crash in between, the alert is not repeated: a short note with the link says that it may have arrived already. The daily list is not protected this way.
 
+### Running in Docker
+
+Stop a copy started with Maven first, then in the project folder:
+
+```powershell
+docker compose up -d --build      # start, and also after every code change
+docker compose restart app        # after a change in application.properties
+docker compose logs -f app        # what it is doing (Ctrl+C stops only the output)
+docker compose stop app           # stop it; it stays stopped after a reboot
+```
+
+- Both containers restart after a crash and after a reboot. For that, Docker Desktop must start with Windows: Settings, General, "Start Docker Desktop when you sign in".
+- The Telegram token and chat id come from `.env`. The image does not contain them.
+- `SingleInstance` lets only one copy work, in Docker or with Maven: it holds a PostgreSQL advisory lock, and another copy waits until the first one stops.
+- Tests do not run during the image build.
+
 ### Database backup
 
 `scripts/backup-db.ps1` saves the whole database to `backups/bikes-<date>-<time>.dump`. The app may keep running. The script never deletes old backups, and git ignores the folder.
@@ -197,7 +213,7 @@ powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1 -Folder "E:\bike-
 To restore on a new computer, use an **empty** database and do it before the first start of the app:
 
 ```powershell
-docker compose up -d
+docker compose up -d db    # only the database, not the app
 docker compose cp backups\<file>.dump db:/tmp/restore.dump
 docker compose exec db pg_restore -U bikes -d bikes --exit-on-error /tmp/restore.dump
 ```
