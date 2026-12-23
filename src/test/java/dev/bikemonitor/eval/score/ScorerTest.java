@@ -90,6 +90,12 @@ class ScorerTest {
     }
 
     @Test
+    void wellKnownBikeRanksAboveALuckyGuess() {
+        assertTrue(new Score(70, 89, List.of(), false).rank() > new Score(75, 41, List.of(), false).rank());
+        assertTrue(new Score(30, 89, List.of(), false).rank() < new Score(30, 41, List.of(), false).rank());
+    }
+
+    @Test
     void damageTakesPointsOff() {
         Score fine = score("Cube Nuroad", "Vilnius", GOOD, price(-20));
         Score dented = score("Cube Nuroad", "Vilnius", GOOD + ", yra įlenkimas", price(-20));

@@ -5,15 +5,20 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+
 @Component
 public class AlertScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(AlertScheduler.class);
 
     private final AlertService alertService;
+    private final DigestService digestService;
 
-    public AlertScheduler(AlertService alertService) {
+    public AlertScheduler(AlertService alertService, DigestService digestService) {
         this.alertService = alertService;
+        this.digestService = digestService;
     }
 
     @Scheduled(initialDelay = 30_000, fixedDelayString = "${telegram.interval:PT2M}")
@@ -22,6 +27,11 @@ public class AlertScheduler {
             alertService.run();
         } catch (Exception e) {
             log.error("Alert run failed", e);
+        }
+        try {
+            digestService.run(OffsetDateTime.now(ZoneOffset.UTC));
+        } catch (Exception e) {
+            log.error("Daily list failed", e);
         }
     }
 }

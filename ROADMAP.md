@@ -18,7 +18,7 @@ Last reviewed: 2026-12-23.
 | 1 | R1 | Database backup | Price history exists only on this computer | S | done |
 | 2 | R2 | Compare the price with similar bikes | Tells whether 500 € is cheap for that bike | M | done |
 | 3 | R3 | Score matches from 0 to 100 | Shows which match to look at first | M | done |
-| 4 | R4 | Daily list of the best bikes still for sale | Alerts cover only bikes found in the last 24 hours; 22 bikes on sale match today | S | todo |
+| 4 | R4 | Daily list of the best bikes still for sale | Alerts cover only bikes found in the last 24 hours; 22 bikes on sale match today | S | done |
 | 5 | R5 | Warn in Telegram when the crawler stops working | A site change or block would look like "no new bikes" | S | todo |
 | 6 | R7 | Save every decision and score | Shows why a bike was dropped and whether a rule is wrong | M | todo |
 | 7 | R8 | Run the app in Docker | Starts with the database, no terminal needed | S | todo |
@@ -41,9 +41,7 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 - Weights are `score.*` in `application.properties`. Change them after seeing the score on real alerts.
 
 ### R4. Daily list
-- One Telegram message a day with the best matches that are still for sale: score, price, comparison, link.
-- **Default:** 5 bikes at 09:00; bikes already listed are marked, new ones come first.
-- **Done when:** the message arrives once a day, also when the computer was off at 09:00.
+- Done: one message a day with the 5 best matches still for sale. Settings: `telegram.digest.size` and `telegram.digest.time`. Details: `PROJECT_OVERVIEW.md`, "Daily list".
 
 ### R5. Crawler warning
 - Send one Telegram message when the site blocks us, when pages contain no ads, or when no crawl has succeeded for 6 hours. Send another when it works again.
@@ -110,6 +108,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | R4: daily list of the best bikes still for sale |
 | 2026-12-23 | R3: score 0–100 in alerts |
 | 2026-12-23 | R2: price comparison with similar bikes in alerts |
 | 2026-12-23 | R1: database backup script, restore tested |

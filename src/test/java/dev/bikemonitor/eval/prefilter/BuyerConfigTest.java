@@ -1,5 +1,6 @@
 package dev.bikemonitor.eval.prefilter;
 
+import dev.bikemonitor.alert.DigestProperties;
 import dev.bikemonitor.eval.score.ScoreProperties;
 import dev.bikemonitor.telegram.TelegramProperties;
 
@@ -18,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 class BuyerConfigTest {
 
     @Configuration
-    @EnableConfigurationProperties({BuyerProperties.class, TelegramProperties.class, ScoreProperties.class})
+    @EnableConfigurationProperties({BuyerProperties.class, TelegramProperties.class, ScoreProperties.class, DigestProperties.class})
     static class Props {
     }
 
@@ -29,6 +30,15 @@ class BuyerConfigTest {
         runner.withPropertyValues("score.price=40").run(context ->
                 assertEquals(new ScoreProperties(40, 20, 20, 15, 10, 5), context.getBean(ScoreProperties.class)));
         runner.withPropertyValues("score.brand=-1").run(context -> assertNotNull(context.getStartupFailure()));
+    }
+
+    @Test
+    void dailyListSettings() {
+        var runner = new ApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
+                .withUserConfiguration(Props.class);
+        runner.run(context -> assertEquals(new DigestProperties(5, "09:00"), context.getBean(DigestProperties.class)));
+        runner.withPropertyValues("telegram.digest.time=9 am").run(context -> assertNotNull(context.getStartupFailure()));
+        runner.withPropertyValues("telegram.digest.size=99").run(context -> assertNotNull(context.getStartupFailure()));
     }
 
     @Test

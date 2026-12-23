@@ -11,14 +11,16 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Repository
 public class AlertRepository {
 
     /**
-     * kind is "new" or "price_drop"; oldPrice is set only for price drops.
+     * kind is "new", "price_drop" or "digest" (the daily list); oldPrice is set only for price drops.
      * detailsReady: the listing page was read, or reading it failed for good, so there is nothing to wait for.
      */
     public record Candidate(
@@ -51,6 +53,25 @@ public class AlertRepository {
                AND l.first_seen > :cutoff
                AND NOT EXISTS (SELECT 1 FROM notification n WHERE n.listing_id = l.id AND n.kind = 'new')
              ORDER BY l.first_seen
+            """;
+
+    /** Seen by the last complete full sweep, or its own page was opened and still works. */
+    private static final String FOR_SALE_SQL = """
+            WITH sweep AS (
+                SELECT category, max(started_at) AS started FROM crawl_run
+                 WHERE mode = 'full' AND complete GROUP BY category
+            )
+            SELECT l.id, 'digest' AS kind, l.url, l.title, l.price, CAST(NULL AS numeric) AS old_price,
+                   l.currency, l.city, CAST(l.params AS text) AS params, l.description, CAST(l.details AS text) AS details, l.first_seen,
+                   (SELECT max(ph.price) FROM price_history ph WHERE ph.listing_id = l.id) AS highest_price,
+                   (SELECT string_agg(lc.category, ',') FROM listing_category lc WHERE lc.listing_id = l.id) AS categories,
+                   (l.details_fetched_at IS NOT NULL OR l.details_attempts >= 3) AS details_ready
+              FROM listing l
+             WHERE l.status = 'active' AND l.price IS NOT NULL
+               AND EXISTS (SELECT 1 FROM listing_category lc JOIN sweep s ON s.category = lc.category
+                            WHERE lc.listing_id = l.id AND lc.category IN (:cats)
+                              AND (l.last_seen >= s.started OR l.gone_checked_at > :checked))
+             ORDER BY l.first_seen DESC, l.id DESC
             """;
 
     private static final String DROP_SQL = """
@@ -106,6 +127,43 @@ public class AlertRepository {
                 .param("pct", BigDecimal.valueOf(minPercent))
                 .query(this::map)
                 .list();
+    }
+
+    public List<Candidate> stillForSale(List<String> categories, OffsetDateTime pageCheckedSince) {
+        if (categories.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(FOR_SALE_SQL)
+                .param("cats", categories)
+                .param("checked", pageCheckedSince)
+                .query(this::map)
+                .list();
+    }
+
+    /** True when every category had a complete full sweep since then. */
+    public boolean sweptSince(List<String> categories, OffsetDateTime since) {
+        return !categories.isEmpty() && jdbc.sql("""
+                        SELECT count(DISTINCT category) FROM crawl_run
+                         WHERE mode = 'full' AND complete AND finished_at IS NOT NULL AND started_at > :since
+                           AND category IN (:cats)
+                        """)
+                .param("since", since)
+                .param("cats", categories)
+                .query(Integer.class)
+                .single() == categories.stream().distinct().count();
+    }
+
+    public boolean digestSentSince(OffsetDateTime since) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM notification WHERE kind = 'digest' AND sent_at >= :since)")
+                .param("since", since)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** Ids of the listings that were in any daily list. */
+    public Set<Long> listedInDigest() {
+        return new HashSet<>(jdbc.sql("SELECT DISTINCT listing_id FROM notification WHERE kind = 'digest'")
+                .query(Long.class).list());
     }
 
     public void recordSent(Candidate c, OffsetDateTime now) {

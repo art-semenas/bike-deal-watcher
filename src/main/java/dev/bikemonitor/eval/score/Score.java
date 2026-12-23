@@ -30,6 +30,11 @@ public record Score(int points, int knownPercent, List<Part> parts, boolean dama
         return knownPercent >= MIN_KNOWN_PERCENT;
     }
 
+    /** For sorting: the less is known, the closer to the middle, so that a lucky guess does not win. */
+    public double rank() {
+        return 50 + (points - 50) * knownPercent / 100.0;
+    }
+
     public List<Part> strengths(int max) {
         return parts.stream().filter(p -> p.impact() >= NOTICEABLE)
                 .sorted(Comparator.comparingDouble(Part::impact).reversed()).limit(max).toList();

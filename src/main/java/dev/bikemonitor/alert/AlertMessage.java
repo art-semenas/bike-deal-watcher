@@ -81,7 +81,7 @@ final class AlertMessage {
         }
     }
 
-    private static String size(BikeAttributes a) {
+    static String size(BikeAttributes a) {
         List<String> parts = new ArrayList<>();
         if (a.frameSizeCm.known()) {
             parts.add(a.frameSizeCm.value() + " cm");
@@ -95,7 +95,7 @@ final class AlertMessage {
         return parts.isEmpty() ? "размер рамы не указан" : "рама " + escape(String.join(", ", parts));
     }
 
-    private static String money(BigDecimal value, String currency) {
+    static String money(BigDecimal value, String currency) {
         String symbol = "EUR".equals(currency) ? " €" : (currency == null ? "" : " " + currency);
         return value.stripTrailingZeros().toPlainString() + symbol;
     }

@@ -185,6 +185,35 @@ class CrawlDatabaseTest {
         assertTrue(alerts.newListings(List.of(GRAVEL), now.minusHours(1)).get(1).detailsReady());
     }
 
+    // --- daily list
+
+    @Test
+    void dailyListOffersOnlyBikesConfirmedByTheLastSweep() throws Exception {
+        save(2, "700", GRAVEL, now.minusDays(40)); // not in the list any more, page not opened yet
+        save(3, "700", GRAVEL, now.minusDays(40)); // not in the list, but its page still works
+        save(4, "700", CITY, now);
+        AlertRepository alerts = new AlertRepository(jdbc, mapper);
+        assertFalse(alerts.sweptSince(List.of(GRAVEL), now.minusHours(24)));
+        assertTrue(alerts.stillForSale(List.of(GRAVEL), now.minusDays(3)).isEmpty(), "no sweep yet");
+
+        when(site.fetchPage(any(), anyInt())).thenReturn(page(1));
+        crawl(CrawlService.Mode.FULL, GRAVEL);
+        jdbc.sql("UPDATE listing SET gone_checked_at = :now WHERE external_id = 3").param("now", now).update();
+
+        assertTrue(alerts.sweptSince(List.of(GRAVEL), now.minusHours(24)));
+        assertFalse(alerts.sweptSince(List.of(GRAVEL, CITY), now.minusHours(24)));
+        List<AlertRepository.Candidate> bikes = alerts.stillForSale(List.of(GRAVEL), now.minusDays(3));
+        assertEquals(List.of("Bike 1", "Bike 3"), bikes.stream().map(AlertRepository.Candidate::title).toList());
+
+        assertFalse(alerts.digestSentSince(now.minusHours(1)));
+        alerts.recordSent(bikes.get(0), now);
+        assertTrue(alerts.digestSentSince(now.minusHours(1)));
+        assertFalse(alerts.digestSentSince(now.plusSeconds(1)));
+        assertEquals(java.util.Set.of(bikes.get(0).id()), alerts.listedInDigest());
+        assertTrue(alerts.newListings(List.of(GRAVEL), now.minusHours(1)).stream()
+                .anyMatch(c -> c.title().equals("Bike 1")), "the daily list does not replace the alert");
+    }
+
     // --- catch-up sweep
 
     @Test

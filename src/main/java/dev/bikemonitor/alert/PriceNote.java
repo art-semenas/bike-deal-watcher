@@ -12,13 +12,16 @@ final class PriceNote {
     }
 
     static String text(PriceComparison p) {
+        return verdict(p) + ": обычно просят " + p.median().toPlainString() + " € (" + p.count() + " " + ads(p.count()) + ", "
+                + (p.model() == null ? "оборудование уровня " + level(p.level()) : p.model()) + ", " + material(p.material()) + ")";
+    }
+
+    static String verdict(PriceComparison p) {
         // bikes of the same component level differ much more than bikes of the same model
         String about = p.model() == null ? "примерно " : "";
         int d = p.differencePercent();
-        String verdict = p.samePrice() ? "цена " + about + "как у похожих"
+        return p.samePrice() ? "цена " + about + "как у похожих"
                 : about + "на " + Math.abs(d) + (d < 0 ? "% дешевле похожих" : "% дороже похожих");
-        return verdict + ": обычно просят " + p.median().toPlainString() + " € (" + p.count() + " " + ads(p.count()) + ", "
-                + (p.model() == null ? "оборудование уровня " + level(p.level()) : p.model()) + ", " + material(p.material()) + ")";
     }
 
     static boolean suspiciouslyCheap(PriceComparison p) {

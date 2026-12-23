@@ -23,6 +23,7 @@ class ScoreNoteTest {
                 👍 дешевле похожих, известный бренд (Scott), рядом (Vilnius)
                 👎 вероятно, старый
                 ℹ️ Надёжность оценки высокая: в объявлении есть 76% нужных сведений""", ScoreNote.text(s));
+        assertEquals("хороший вариант (74 из 100), надёжность высокая", ScoreNote.summary(s));
     }
 
     @ParameterizedTest

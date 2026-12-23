@@ -154,6 +154,13 @@ Runtime configuration is in [application.properties](src/main/resources/applicat
 - Mentioned damage takes 10 points off. An ad with several bikes gets no score.
 - `ScoreNote` explains it in words: a verdict (отличный from 75, хороший from 65, средний from 50, otherwise слабый), up to three facts that raised the score and three that lowered it, and how reliable it is (высокая from 75% known, средняя from 55%).
 
+### Daily list (`DigestService`)
+
+- `AlertScheduler` calls it after every alert run. Once a day, after `telegram.digest.time`, it sends the `telegram.digest.size` best matches in one message. Bikes that are only unclear are not included.
+- It waits for a full sweep within `crawl.full-max-age` and lists only bikes which that sweep saw, or whose page was opened recently and still works. So after the computer was off, the list comes a few minutes after the start.
+- Bikes are chosen by `Score.rank()`, which pulls a score based on few facts towards 50. Bikes without a score come last. In the message, bikes listed for the first time (🆕) come first.
+- Sent lists are stored in `notification` with kind `digest`. They do not affect ordinary alerts. With no matching bikes nothing is sent.
+
 ### Database backup
 
 `scripts/backup-db.ps1` saves the whole database to `backups/bikes-<date>-<time>.dump`. The app may keep running. The script never deletes old backups, and git ignores the folder.

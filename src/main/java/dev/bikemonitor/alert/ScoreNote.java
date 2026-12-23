@@ -9,13 +9,20 @@ import java.util.List;
 final class ScoreNote {
 
     private static final int MAX_REASONS = 3;
+    private static final String NO_SCORE = "Оценки нет: в объявлении слишком мало сведений";
 
     private ScoreNote() {
     }
 
+    /** One line for the daily list. */
+    static String summary(Score s) {
+        return s.reliable() ? verdict(s.points()) + " (" + s.points() + " из 100), надёжность " + reliability(s.knownPercent())
+                : NO_SCORE;
+    }
+
     static String text(Score s) {
         if (!s.reliable()) {
-            return "Оценки нет: в объявлении слишком мало сведений";
+            return NO_SCORE;
         }
         List<String> bad = new ArrayList<>();
         if (s.damageMentioned()) {
