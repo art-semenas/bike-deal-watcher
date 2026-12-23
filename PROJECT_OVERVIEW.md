@@ -188,7 +188,7 @@ An alert is written to `notification` before it is sent and marked `delivered` a
 
 - Every crawl marks an ad with `listing.looks_gravel` when its title or model field names a gravel bike: the word gravel or cyclocross, or a model that is always one, such as Stevens Gavere (`ModelCatalog.isGravelModel`). Electric bikes and wanted ads are left out. "CX", "krosinis" and "cross bike" do not count outside the gravel category.
 - Only the pages of marked ads are read there. They get the same rules, alerts, daily list and saved decisions. Unknown wheels do make such an ad unclear.
-- Only the categories in `crawl.categories` are covered. Road bikes (`plento-sportiniai`) are not crawled.
+- Only the categories in `crawl.categories` are covered, road bikes (`plento-sportiniai`) included.
 - A frame or a spare part with "gravel" in its title can pass this step; most of them fail on the price.
 
 ### Running in Docker

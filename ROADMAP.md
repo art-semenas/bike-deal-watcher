@@ -48,7 +48,7 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 
 ### R6. Gravel bikes in other categories
 - Done: gravel bikes in the other crawled categories are found by title or model and get the same rules and alerts. Details: `PROJECT_OVERVIEW.md`, "Gravel bikes in other categories".
-- Still open: adding road bikes (`plento-sportiniai`) is a separate choice for you, because it makes sweeps longer.
+- Road bikes (`plento-sportiniai`) were added to the crawl on 2026-12-23.
 
 ### R7. Saved decisions
 - Done: the result, reasons, price, score and rules version of every bike are saved when they change, and a crash cannot send the same alert twice. Queries: `PROJECT_OVERVIEW.md`, "Saved decisions".
@@ -101,6 +101,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-23 | Road bike category added to the crawl |
 | 2026-12-23 | R6: gravel bikes filed under other categories |
 | 2026-12-23 | R8: the app runs in Docker, only one copy works |
 | 2026-12-23 | R7: saved decisions, no repeated alerts after a crash |
