@@ -35,7 +35,7 @@ final class AlertMessage {
         }
         sb.append('\n');
 
-        sb.append(size(decision.result().attributes()));
+        sb.append(decision.result().severalBikes() ? "несколько велосипедов" : size(decision.result().attributes()));
         // the size is shown above; the list card can still have an old one after the seller edits the listing
         List<String> params = c.params().stream().filter(p -> !p.startsWith("Rėmo dydis")).toList();
         if (!params.isEmpty()) {
@@ -45,7 +45,9 @@ final class AlertMessage {
             sb.append("\n⚠️ ").append(damage);
         }
 
-        List<ReviewNotes.Note> notes = ReviewNotes.unclear(decision.result(), riderHeightCm);
+        // a match can still have a minor unknown (wheel size), which is not worth a question
+        List<ReviewNotes.Note> notes = decision.outcome() == AlertRules.Outcome.REVIEW
+                ? ReviewNotes.unclear(decision.result(), riderHeightCm) : List.of();
         if (!notes.isEmpty()) {
             sb.append("\n\nНеясно:");
             notes.forEach(n -> sb.append("\n• ").append(escape(n.text())));

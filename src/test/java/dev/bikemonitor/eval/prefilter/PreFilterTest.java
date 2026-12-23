@@ -134,6 +134,21 @@ class PreFilterTest {
     }
 
     @Test
+    void wheelSizeAloneDoesNotMakeAGravelBikeUnclear() {
+        String good = "Hidrauliniai diskiniai stabdžiai, naudotas, dydis 56 cm";
+        PreFilterResult missing = run("Cube Nuroad gravel", good, "700", GRAVEL);
+        assertEquals("WHEELS_UNKNOWN", check(missing, "wheels").reasonCode());
+        assertEquals(CheckStatus.PASS, missing.overall());
+
+        PreFilterResult w29 = run("Cube Nuroad gravel", good + ", 29 colių ratai", "700", GRAVEL);
+        assertEquals("WHEELS_29_NEEDS_CHECK", check(w29, "wheels").reasonCode());
+        assertEquals(CheckStatus.PASS, w29.overall());
+
+        assertEquals(CheckStatus.UNKNOWN, run("Cube Nuroad gravel", good, "700", "miesto-dviraciai").overall());
+        assertEquals(CheckStatus.UNKNOWN, run("Cube Nuroad gravel", "naudotas, dydis 56 cm", "700", GRAVEL).overall());
+    }
+
+    @Test
     void firstFailIsReported() {
         PreFilterResult r = run("Gravel", "mechaniniai stabdžiai", "1500", GRAVEL);
         assertEquals(CheckStatus.FAIL, r.overall());

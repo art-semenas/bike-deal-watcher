@@ -6,6 +6,7 @@ import dev.bikemonitor.eval.attribute.ListingInput;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -56,6 +57,10 @@ class BuyerRulesTest {
             "180, Canyon Grizl dydis 49 cm, UNKNOWN, SIZE_CM_ESTIMATE",
             "180, Gravel dydis L, UNKNOWN, SIZE_LETTER_ONLY",
             "180, Gravel dydis XS, FAIL, SIZE_LETTER_ONLY",
+            "180, Gravel dydis XL, FAIL, SIZE_LETTER_ONLY",
+            "180, Norco gravel dydis XL, FAIL, SIZE_LETTER_ONLY",
+            "180, Gravel dydis XXL, FAIL, SIZE_LETTER_ONLY",
+            "188, Gravel dydis XL, UNKNOWN, SIZE_LETTER_ONLY",
             "180, Gravel dviratis, UNKNOWN, SIZE_UNKNOWN"})
     void frameSizeDependsOnHeightAndBrand(int height, String title, CheckStatus status, String code) {
         PreFilterResult.Check c = check(run(profile(height, MechanicalDiscPolicy.REJECT), title, null, "700"), "size");
@@ -105,6 +110,43 @@ class BuyerRulesTest {
             "Cube Nuroad gravel, TYPE_GRAVEL_KEYWORD"})
     void wantedAdsAndFramesetsAreNotBikesForSale(String title, String code) {
         assertEquals(code, check(run(profile(180, MechanicalDiscPolicy.REJECT), title, null, "700"), "type").reasonCode());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Scott metrix XL + Canyon L ir S Gravel/fitness",
+            "Gravel Cube (S dydis) 2026m + Orbea terra 2026m.",
+            "Gautas gravel papildymas XS-XXL nauji bei naudoti",
+            "Cube Nuroad graveliai L ir XL",
+            "Gravel Canyon XL 2026m. + Grizl XXL dydžio",
+            "Principia gravel 2x10s GRX XL/XXL + Trek 2026m XL",
+            "Cube Nuroad Race Fe XL bei kiti nauji ir naudoti",
+            "Merida ir Gekko graveliai XL-XXL"})
+    void adWithSeveralBikesIsAlwaysUnclear(String title) {
+        // size and brakes in the text would reject or accept a single bike
+        for (String text : List.of("Mechaniniai diskiniai stabdžiai, tinka 190-200 cm ūgiui, naudotas",
+                "Hidrauliniai diskiniai stabdžiai, tinka 175-185 cm ūgiui, 700c, naudotas")) {
+            PreFilterResult r = run(profile(180, MechanicalDiscPolicy.REJECT), title, text, "700");
+            assertEquals(CheckStatus.UNKNOWN, r.overall(), title);
+            assertTrue(r.severalBikes(), title);
+        }
+        assertEquals(CheckStatus.FAIL,
+                run(profile(180, MechanicalDiscPolicy.REJECT), title, null, "5000").overall(), "price still counts");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Ridley Kanzo Alu, dydis S-m",
+            "White GX Ltd Gravelis - GRX 2x10 M/l Dydis",
+            "Gravel dviratis - Merida Silex+ 6000 M (2020)",
+            "Canyon Grail CF Sl7 AXS 2024 (su dok) + power",
+            "Specialized gravel+ treniruoklis cycle ops ir daug",
+            "Felt XL steel hybrid/gravel bike 700c + extras /p",
+            "Fuji Jari 2.3 Gravel 58 cm / XL, Trp Spyre C",
+            "Scott speedster CX 10, 1x11, L dydis",
+            "Gravel dviratis Steven's Gavere ir priedai L"})
+    void oneBikeWithExtrasIsNotSeveral(String title) {
+        assertFalse(run(profile(180, MechanicalDiscPolicy.REJECT), title, null, "700").severalBikes(), title);
     }
 
     @Test

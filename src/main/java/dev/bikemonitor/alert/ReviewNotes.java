@@ -39,6 +39,9 @@ final class ReviewNotes {
         String seen = c.evidence() == null ? "" : " («" + c.evidence().strip() + "»)";
         String fits = "Ar dviratis tiktų " + height + " cm ūgio žmogui?";
         return switch (c.reasonCode()) {
+            case PreFilterResult.SEVERAL_BIKES -> new Note("в объявлении несколько велосипедов" + seen
+                    + ", размер и тормоза нужно уточнить для каждого",
+                    "Kuris dviratis tiktų " + height + " cm ūgio žmogui, kokia jo kaina ir ar jo stabdžiai hidrauliniai?");
             case "PRICE_MISSING" -> new Note("цена не указана", "Kokia dviračio kaina?");
             case "PRICE_CURRENCY_NOT_EUR" -> new Note("цена не в евро" + seen, "Kokia kaina eurais?");
             case "TYPE_UNCLEAR" -> new Note("неясно, gravel ли это", "Ar tai gravel dviratis?");

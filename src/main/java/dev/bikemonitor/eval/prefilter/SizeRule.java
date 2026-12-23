@@ -7,7 +7,8 @@ import java.util.Optional;
 
 /**
  * Does the frame fit the rider's height? Best evidence first: the height range in the listing, the brand's size
- * chart, then a rule of thumb for the size in cm. A letter alone never passes, because brands use letters differently.
+ * chart, then a rule of thumb for the size in cm. A letter alone never passes, because brands use letters differently,
+ * but XL and larger is rejected when the rider is shorter than every XL chart we have starts at.
  */
 final class SizeRule {
 
@@ -65,8 +66,9 @@ final class SizeRule {
             return check(s, "SIZE_CM_ESTIMATE", evidence);
         }
 
-        boolean impossible = FrameSizeCatalog.anyBrand(label).map(this::fit)
-                .filter(s -> s == CheckStatus.FAIL).isPresent();
+        boolean impossible = FrameSizeCatalog.anyBrand(label)
+                .filter(s -> fit(s) == CheckStatus.FAIL || (s.label().endsWith("XL") && height < s.minHeight()))
+                .isPresent();
         return check(impossible ? CheckStatus.FAIL : CheckStatus.UNKNOWN, "SIZE_LETTER_ONLY", evidence);
     }
 

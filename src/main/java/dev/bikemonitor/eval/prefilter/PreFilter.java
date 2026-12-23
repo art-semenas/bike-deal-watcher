@@ -18,6 +18,8 @@ import dev.bikemonitor.eval.text.TextNormalizer;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * Cheap first pass without any LLM: removes listings that clearly cannot match, so that the limited
@@ -25,6 +27,9 @@ import java.util.List;
  * simply has more UNKNOWN checks.
  */
 public final class PreFilter {
+
+    /** 29" and 28"/700c share the rim diameter, and a gravel bike rarely has anything else. */
+    private static final Set<String> MINOR_FOR_GRAVEL = Set.of("WHEELS_UNKNOWN", "WHEELS_29_NEEDS_CHECK");
 
     private final BuyerProfile profile;
     private final SizeRule sizeRule;
@@ -42,9 +47,15 @@ public final class PreFilter {
 
         checks.add(price(in));
         checks.add(type(in, a));
-        checks.add(sizeRule.evaluate(a));
-        checks.add(brakes(a, warnings));
-        checks.add(wheels(a, warnings));
+        Optional<String> several = SeveralBikes.find(in.title());
+        if (several.isPresent()) {
+            // one of the bikes may fit even if the facts that were read say otherwise, and the other way round
+            checks.add(check("several", CheckStatus.UNKNOWN, PreFilterResult.SEVERAL_BIKES, several.get()));
+        } else {
+            checks.add(sizeRule.evaluate(a));
+            checks.add(brakes(a, warnings));
+            checks.add(wheels(a, warnings));
+        }
         checks.add(condition(a, warnings));
         for (Contradiction c : a.contradictions) {
             warnings.add("CONTRADICTION_" + c.attribute().toUpperCase());
@@ -56,11 +67,17 @@ public final class PreFilter {
                 overall = CheckStatus.FAIL;
                 break;
             }
-            if (c.status() == CheckStatus.UNKNOWN) {
+            if (c.status() == CheckStatus.UNKNOWN && !isMinor(c, in)) {
                 overall = CheckStatus.UNKNOWN;
             }
         }
         return new PreFilterResult(overall, checks, warnings, a);
+    }
+
+    /** Stays UNKNOWN in the checks, but is not enough to make the whole listing unclear. */
+    private boolean isMinor(PreFilterResult.Check c, ListingInput in) {
+        return MINOR_FOR_GRAVEL.contains(c.reasonCode())
+                && in.category() != null && profile.gravelCategories().contains(in.category());
     }
 
     private PreFilterResult.Check price(ListingInput in) {

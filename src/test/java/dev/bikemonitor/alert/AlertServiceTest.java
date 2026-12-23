@@ -96,6 +96,38 @@ class AlertServiceTest {
     }
 
     @Test
+    void missingWheelSizeIsMentionedOnlyWhenSomethingElseIsUnclear() throws Exception {
+        var onlyWheels = bike(1, "new", GOOD.replace("700c ratai, ", ""), true);
+        var alsoBrakes = bike(2, "new", "Tinka 175-185 cm ūgiui", true);
+        when(repository.newListings(any(), any())).thenReturn(List.of(onlyWheels, alsoBrakes));
+
+        service.run();
+
+        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+        verify(telegram, times(2)).sendMessage(sent.capture());
+        String match = sent.getAllValues().get(0);
+        assertTrue(match.startsWith("✅ Подходит") && !match.contains("Неясно") && !match.contains("<code>"), match);
+        String review = sent.getAllValues().get(1);
+        assertTrue(review.startsWith("❓") && review.contains("размер колёс не указан")
+                && review.contains("Koks ratų dydis?"), review);
+    }
+
+    @Test
+    void adWithSeveralBikesAsksWhichOneFits() throws Exception {
+        var c = new AlertRepository.Candidate(1, "new", "https://x/1", "Scott metrix XL + Canyon L", new BigDecimal("465"),
+                null, "EUR", "Kaunas", List.of("Naudotas"), GOOD, List.of(GRAVEL), true, Map.of("Rėmo dydis", "XL"));
+        when(repository.newListings(any(), any())).thenReturn(List.of(c));
+
+        service.run();
+
+        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+        verify(telegram).sendMessage(sent.capture());
+        String text = sent.getValue();
+        assertTrue(text.startsWith("❓") && text.contains("несколько велосипедов") && !text.contains("рама "), text);
+        assertTrue(text.contains("Kuris dviratis tiktų 180 cm ūgio žmogui"), text);
+    }
+
+    @Test
     void newBikeWithPriceDropIsAnnouncedOnce() throws Exception {
         var drop = bike(1, "price_drop", GOOD, true);
         var fresh = bike(1, "new", GOOD, true);
