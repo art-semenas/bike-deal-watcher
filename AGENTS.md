@@ -8,7 +8,7 @@ A personal tool that watches bike ads on Skelbiu.lt (Lithuania), stores them in 
 
 Buyer settings (`buyer.*` in `src/main/resources/application.properties`) change often. Never hard-code the price limit, rider height or brake policy.
 
-Java 21, Spring Boot 3.4.1, Maven, PostgreSQL 17 in Docker, Liquibase, `JdbcClient` (no JPA), Jsoup, JUnit 5, Mockito, Testcontainers.
+Java 21, Spring Boot 3.4.1, Maven, PostgreSQL 17 in Docker, Liquibase, `JdbcClient` (no JPA), Jsoup, JUnit 5, Mockito, Testcontainers. The web page is in `frontend/`: React, TypeScript, Vite, Vitest.
 
 ## Start of a session
 
@@ -58,6 +58,10 @@ wait
 
 Both must print `exit 0`. If one fails, read its log. `CrawlDatabaseTest` starts its own PostgreSQL and does not touch the live database. Lines like "Blocked by the site (HTTP 403 for x)" in the log are expected. `-o` means offline; drop it only when a new dependency is needed.
 
+For a change in `frontend/`, there: `npm test` and `npm run build` (first `npm ci --ignore-scripts` if `node_modules` is missing). This is safe while the app runs, and the build is what a Maven-started app serves.
+
+To look at the page without starting the app, save the answers of `BikePageService` as JSON in a read-only preview test and serve them with `frontend/dist` from a small local server. Replace `imageUrl` with a local picture: photos come from the site.
+
 ## Preview a rule change on real ads
 
 Required for every change to rules or alerts; tests alone have missed real mistakes. In a temporary copy only, never in the repository, add `src/test/java/dev/bikemonitor/alert/PreviewTmpTest.java` that:
@@ -78,6 +82,7 @@ Under `src/main/java/dev/bikemonitor/`:
 - `crawl`: sweeps, ad details, checking whether missing ads are gone. `skelbiu`: site client and page parsers.
 - `listing`: storage and price history.
 - `eval`: `attribute` reads facts from the text, `component` holds brand, groupset, size and factory brake tables, `prefilter` holds the buyer rules (`PreFilter`, `SizeRule`, `FactoryBrakes`, `Handlebar`, `OtherModels`, `SeveralBikes`), `price` compares with similar bikes, `score` gives 0–100 points.
+- `web`: read-only JSON for the page (`/api/bikes`). `alert/BikePageService` prepares it with the same rules and texts as Telegram.
 - `alert`: `AlertRules` decides, `RulesUpdateService` repeats bikes whose answer changed with the rules, `AlertMessage` formats, `ReviewNotes` asks about unclear facts, `ViewingNotes` builds the "Проверить" section. `telegram`: sends.
 
 ## Rules that are easy to break
@@ -95,12 +100,14 @@ Under `src/main/java/dev/bikemonitor/`:
 - Sellers choose a wrong maker from the list. If the model field or the title names another brand, the brand is unclear and no size chart is used.
 - A broken part makes an ad unclear; only "the bike does not work" rejects it.
 - Read ads literally: sellers mention other bikes, replaced parts and tyre mileage in descriptions. "Mechaninės" and "mechaninis" are about the gears, "mechaniniai" about the brakes. GRX is the name of gears and of brakes: it means hydraulic only when it is said of the brakes. "Rėmas" in a title usually describes a whole bike, "domina keitimas" is a seller who offers a swap.
+- The web page has no login: keep `server.address=127.0.0.1` and the `127.0.0.1:` in `docker-compose.yml`. Do not add anything there that shows secrets.
+- `Bike`, `Card` and `Overview` in `BikePageService` have a copy in `frontend/src/api.ts`: change both.
 - Database changes: add the next `changes/NNN-name.sql` (next free: `014`) and list it in `db.changelog-master.yaml`. Never edit one that has run.
 
 ## Style
 
 - Small changes in the existing structure. Do not rewrite the crawler or add a second notifier.
-- Code, comments and commits in English. Telegram text in Russian, questions for the seller in Lithuanian.
+- Code, comments and commits in English. Telegram and web page text in Russian, questions for the seller in Lithuanian.
 - Add tests with real ad titles, including similar bikes that must not be affected.
 - Source files mix CRLF and LF. Keep each file's line endings and UTF-8.
 

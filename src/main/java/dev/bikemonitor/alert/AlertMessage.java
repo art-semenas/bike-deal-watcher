@@ -10,8 +10,6 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
-import java.util.stream.Stream;
 
 /** Builds the Telegram message (HTML mode). Everything that comes from the site is escaped. */
 final class AlertMessage {
@@ -65,19 +63,12 @@ final class AlertMessage {
             sb.append("\n⚠️ ").append(damage);
         }
 
-        // a match can still have a minor unknown (wheel size), which is not worth a question
-        List<ReviewNotes.Note> notes = decision.outcome() == AlertRules.Outcome.REVIEW
-                ? ReviewNotes.unclear(decision.result(), riderHeightCm) : List.of();
-        List<ReviewNotes.Note> toCheck = new ArrayList<>(ViewingNotes.of(c, decision.result(), now));
-        if (price != null && PriceNote.suspiciouslyCheap(price)) {
-            toCheck.add(new ReviewNotes.Note("цена намного ниже похожих: старый велосипед, скрытый дефект или обман", null));
-        }
-        section(sb, "Неясно", notes);
-        section(sb, "Проверить", toCheck);
-        List<String> questions = Stream.concat(notes.stream(), toCheck.stream()).map(ReviewNotes.Note::question).filter(Objects::nonNull).toList();
-        if (!questions.isEmpty()) {
+        BuyerNotes notes = BuyerNotes.of(c, decision, price, riderHeightCm, now);
+        section(sb, "Неясно", notes.unclear());
+        section(sb, "Проверить", notes.toCheck());
+        if (notes.question() != null) {
             // <code>: one tap in Telegram copies the whole text
-            sb.append("\n\nВопрос продавцу:\n<code>Sveiki! ").append(escape(String.join(" ", questions))).append("</code>");
+            sb.append("\n\nВопрос продавцу:\n<code>").append(escape(notes.question())).append("</code>");
         }
         return sb.toString();
     }
@@ -90,6 +81,12 @@ final class AlertMessage {
     }
 
     static String size(BikeAttributes a) {
+        String size = plainSize(a);
+        return size == null ? "размер рамы не указан" : "рама " + escape(size);
+    }
+
+    /** Not escaped, null when the ad does not tell the size. */
+    static String plainSize(BikeAttributes a) {
         List<String> parts = new ArrayList<>();
         if (a.frameSizeCm.known()) {
             parts.add(a.frameSizeCm.value() + " cm");
@@ -100,7 +97,7 @@ final class AlertMessage {
         if (a.riderHeight.known()) {
             parts.add("на рост " + a.riderHeight.value().minCm() + "–" + a.riderHeight.value().maxCm() + " cm");
         }
-        return parts.isEmpty() ? "размер рамы не указан" : "рама " + escape(String.join(", ", parts));
+        return parts.isEmpty() ? null : String.join(", ", parts);
     }
 
     static String money(BigDecimal value, String currency) {

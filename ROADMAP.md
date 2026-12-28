@@ -1,7 +1,7 @@
 # Roadmap
 
 What to build next, in order. If another document gives a different order, this one wins.
-Last reviewed: 2026-12-23.
+Last reviewed: 2026-12-28.
 
 ## How to use it
 
@@ -23,8 +23,9 @@ Last reviewed: 2026-12-23.
 | 6 | R7 | Save every decision and score | Shows why a bike was dropped and whether a rule is wrong | M | done |
 | 7 | R8 | Run the app in Docker | Starts with the database, no terminal needed | S | done |
 | 8 | R6 | Find gravel bikes filed under other categories | A few suitable ads are never evaluated | M | done |
+| 9 | R10 | Web page with the bikes on sale | Comparing dozens of bikes in Telegram is hard | L | step 1 of 3 done, needs you |
 
-All items are done. R9 (AI extraction) was moved to "Later" on 2026-12-23. Choose the next item from there.
+R1–R8 and the first step of R10 are done. R9 (AI extraction) was moved to "Later" on 2026-12-23. Choose the next item from there.
 
 Size: S = one small change, M = several classes with tests, L = should be split into steps first.
 
@@ -56,6 +57,13 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 
 ### R8. Docker
 - Done: `docker compose up -d --build` starts the database and the app, both come back after a crash or reboot, and a second copy waits. Details: `PROJECT_OVERVIEW.md`, "Running in Docker".
+
+### R10. Web page
+- Step 1, done: a list of matching and unclear bikes with filters, and a page for each bike. http://localhost:8090, only on this computer. React, in `frontend/`. Details: `PROJECT_OVERVIEW.md`, "Web page".
+- Step 2: your own marks ("интересно", "написал", "посмотрел", "не подходит") with a note, and 2–4 bikes side by side. Needs a new table.
+- Step 3: rejected bikes with the reason, usual prices by model, state of the crawler and the settings.
+- **Needs you:** use step 1 for a while, then say whether to go on with step 2 or 3.
+- Photos are shown by their link and not stored. **Default:** later keep only the photos of bikes you marked. All photos of an ad need page source from you.
 
 ## Rule choices waiting for you
 
@@ -98,6 +106,7 @@ These do not block anything. Until you decide, the current behaviour stays.
 
 | Date | What |
 |---|---|
+| 2026-12-28 | R10, step 1: web page with the list of bikes and a page for each bike |
 | 2026-12-23 | After a change of rules or settings, Telegram repeats the bikes whose answer changed |
 | 2026-12-23 | Matches read by hand, five wrong rules fixed, flat handlebar rule with its own setting |
 | 2026-12-23 | Factory brakes by model (`factory-brakes.csv`) for ads that do not name the brake type; TRP HY/RD accepted, with its own setting |

@@ -26,6 +26,10 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/bikes
       TZ: Europe/Vilnius
+      # inside the container; "ports" below opens the web page only to this computer
+      SERVER_ADDRESS: 0.0.0.0
+    ports:
+      - "127.0.0.1:8090:8090"
     volumes:
       # after changing application.properties "docker compose restart app" is enough
       - ./src/main/resources:/app/config:ro

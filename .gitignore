@@ -8,3 +8,7 @@ docs/run_logs.txt
 
 # database backups: contain texts written by other people
 backups/
+
+# web page: installed packages and the build
+frontend/node_modules/
+frontend/dist/

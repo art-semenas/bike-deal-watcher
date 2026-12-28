@@ -2,3 +2,6 @@
 *
 !pom.xml
 !src/main
+!frontend
+frontend/node_modules
+frontend/dist

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.bikemonitor.SingleInstance;
 import dev.bikemonitor.alert.AlertRepository;
 import dev.bikemonitor.alert.AlertRules;
+import dev.bikemonitor.alert.BikePageRepository;
 import dev.bikemonitor.alert.DecisionRepository;
 import dev.bikemonitor.alert.DecisionService;
 import dev.bikemonitor.alert.HealthService;
@@ -133,6 +134,31 @@ class CrawlDatabaseTest {
 
     private List<String> modes() {
         return jdbc.sql("SELECT mode FROM crawl_run ORDER BY id").query(String.class).list();
+    }
+
+    // --- web page
+
+    @Test
+    void readsPhotoPricesAndTheLastGoodCrawlForTheWebPage() {
+        BikePageRepository pages = new BikePageRepository(jdbc);
+        assertEquals(null, pages.lastCrawl(List.of(GRAVEL)));
+        listings.upsert(new Listing(1, url(1), "Bike 1", new BigDecimal("700"), "EUR", "Vilnius", null, List.of(),
+                "https://skelbiu-img.dgn.lt/1/a.jpg"), GRAVEL, now.minusDays(2));
+        save(2, "500", GRAVEL, now);
+        listings.upsert(new Listing(1, url(1), "Bike 1", new BigDecimal("650"), "EUR", "Vilnius", null, List.of(),
+                "https://skelbiu-img.dgn.lt/1/a.jpg"), GRAVEL, now);
+        long id = jdbc.sql("SELECT id FROM listing WHERE external_id = 1").query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO crawl_run (started_at, finished_at, mode, category, status)
+                VALUES (:old, :old, 'full', :cat, 'ok'), (:now, :now, 'full', :cat, 'failed'), (:now, :now, 'full', :other, 'ok')
+                """).param("old", now.minusHours(3)).param("now", now).param("cat", GRAVEL).param("other", CITY).update();
+
+        BikePageRepository.Extra extra = pages.extras(List.of(id)).get(id);
+        assertEquals("https://skelbiu-img.dgn.lt/1/a.jpg", extra.imageUrl());
+        assertEquals(now.toEpochSecond(), extra.lastSeen().toEpochSecond());
+        assertEquals(List.of("700.00", "650.00"), pages.prices(id).stream().map(p -> p.price().toPlainString()).toList());
+        assertEquals(now.minusHours(3).toEpochSecond(), pages.lastCrawl(List.of(GRAVEL)).toEpochSecond());
+        assertTrue(pages.extras(List.of()).isEmpty());
     }
 
     // --- categories

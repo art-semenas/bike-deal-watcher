@@ -38,7 +38,7 @@ final class ReviewNotes {
         }).filter(Objects::nonNull).toList();
     }
 
-    private static Note note(PreFilterResult.Check c, BikeAttributes a, int height) {
+    static Note note(PreFilterResult.Check c, BikeAttributes a, int height) {
         String seen = c.evidence() == null ? "" : " («" + c.evidence().strip() + "»)";
         String fits = "Ar dviratis tiktų " + height + " cm ūgio žmogui?";
         return switch (c.reasonCode()) {

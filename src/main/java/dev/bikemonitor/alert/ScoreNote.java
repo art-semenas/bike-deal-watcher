@@ -24,17 +24,26 @@ final class ScoreNote {
         if (!s.reliable()) {
             return NO_SCORE;
         }
+        return "Оценка: " + verdict(s.points()) + " (" + s.points() + " из 100)"
+                + line("👍 ", good(s, MAX_REASONS))
+                + line("👎 ", bad(s, MAX_REASONS))
+                + "\nℹ️ Надёжность оценки " + reliability(s.knownPercent()) + ": в объявлении есть "
+                + s.knownPercent() + "% нужных сведений";
+    }
+
+    /** What raised the score, the most important first. */
+    static List<String> good(Score s, int max) {
+        return s.strengths(max).stream().map(ScoreNote::good).toList();
+    }
+
+    /** What lowered the score, the most important first. */
+    static List<String> bad(Score s, int max) {
         List<String> bad = new ArrayList<>();
         if (s.damageMentioned()) {
             bad.add("упомянуты повреждения");
         }
-        s.weaknesses(MAX_REASONS - bad.size()).forEach(p -> bad.add(bad(p)));
-
-        return "Оценка: " + verdict(s.points()) + " (" + s.points() + " из 100)"
-                + line("👍 ", s.strengths(MAX_REASONS).stream().map(ScoreNote::good).toList())
-                + line("👎 ", bad)
-                + "\nℹ️ Надёжность оценки " + reliability(s.knownPercent()) + ": в объявлении есть "
-                + s.knownPercent() + "% нужных сведений";
+        s.weaknesses(max - bad.size()).forEach(p -> bad.add(bad(p)));
+        return bad;
     }
 
     private static String verdict(int points) {
