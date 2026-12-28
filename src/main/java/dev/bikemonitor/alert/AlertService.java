@@ -103,12 +103,12 @@ public class AlertService {
             Score score = scorer.score(input, decision.result(), price, now.getYear()).orElse(null);
             String message = AlertMessage.format(c, decision, price, score, buyer.riderHeightCm(), now);
             // written down first, so that a crash after sending cannot send it again
-            if (!repository.claim(c, now)) {
+            if (!repository.claim(c, decision.outcome(), now)) {
                 continue;
             }
             AlertRepository.Candidate asNew = unannounced.remove(c.id());
             if (asNew != null && asNew != c) {
-                repository.claim(asNew, now);
+                repository.claim(asNew, decision.outcome(), now);
             }
             try {
                 telegram.sendMessage(message);

@@ -63,11 +63,12 @@ Spring scheduling is enabled by `BikeMonitorApplication`. Liquibase applies the 
 
 | Class | Responsibility and methods |
 |---|---|
-| `AlertScheduler` | Runs `AlertService.run()` on the configured fixed-delay schedule. `alerts()` catches and logs failures so scheduling continues. |
+| `AlertScheduler` | Runs, on the configured fixed-delay schedule, the repeat after a change of rules, the alerts, the daily list, the health check and the saved decisions. Each failure is caught and logged, so scheduling continues. |
 | `AlertService` | Alert orchestration. `run()` loads recent new-listing and price-drop candidates, sends the ones the rules accept, records them, and logs each dropped one once with its reason. A bike that is both new and cheaper gets one message. |
-| `AlertRepository` | Reads alert candidates and records sent notifications. `newListings(categories, cutoff)` selects recent active, not-yet-notified rows. `priceDrops(categories, cutoff, percent)` compares the latest two non-null prices and selects qualifying drops. `claim`, `delivered` and `release` record an alert around sending it; `recordSent(candidate, now)` records the daily list. Private `map` maps SQL rows; `parseParams` decodes JSON parameters and falls back to an empty list on malformed JSON. Nested `Candidate` is the alert projection. |
+| `AlertRepository` | Reads alert candidates and records sent notifications. `newListings(categories, cutoff)` selects recent active, not-yet-notified rows. `priceDrops(categories, cutoff, percent)` compares the latest two non-null prices and selects qualifying drops. `claim`, `delivered` and `release` record an alert around sending it; `recordSent(candidate, outcome, now)` records the daily list and repeated bikes. `lastTold` returns the last answer sent for each bike. Private `map` maps SQL rows; `parseParams` decodes JSON parameters and falls back to an empty list on malformed JSON. Nested `Candidate` is the alert projection. |
 | `AlertRules` | `decide(candidate)` returns SEND, REVIEW, DROP (with a reason) or WAIT. It waits for the description, runs `PreFilter` with the buyer profile, then applies the optional `telegram.*` filters. |
 | `AlertMessage` | Package-private Telegram HTML formatter. `format(candidate, decision, riderHeightCm)` renders the verdict, link, price/drop, city, equipment (`EquipmentNote`), size, mentioned damage, and for unclear listings what is missing plus a question for the seller. |
+| `RulesUpdateService`, `RulesUpdateMessage` | Repeat the bikes whose answer changed after a change of rules or settings, see "Repeat after a change of rules". |
 | `ReviewNotes` | Turns unclear checks into notes for the buyer (Russian) and questions for the seller (Lithuanian). |
 | `ViewingNotes` | The "Проверить" section: missing year, mileage or documents, signs of age and wear, changed parts, price history, with questions for the seller. It never changes the verdict. The facts are read from the ad by `eval.attribute.UsageFacts`. |
 
@@ -140,7 +141,7 @@ Liquibase change sets (`src/main/resources/db/changelog/changes`) create and ext
 - `listing`: current listing data, lifecycle status, category, details and detail retry state.
 - `price_history`: observed prices for each listing.
 - `crawl_run`: category/mode run metrics and status.
-- `notification`: sent alert events.
+- `notification`: sent alert events, with the answer each one gave (`outcome`, empty in older rows).
 - `decision`, `rules_version`, view `decision_history`: what the rules said about each bike and why.
 
 Runtime configuration is in [application.properties](src/main/resources/application.properties). Secrets are intended to come from a local `.env` or environment variables. Category URLs, crawl timing, detail scope, Telegram options, and the buyer profile are currently configured there.
@@ -166,6 +167,13 @@ Runtime configuration is in [application.properties](src/main/resources/applicat
 - It waits for a full sweep within `crawl.full-max-age` and lists only bikes which that sweep saw, or whose page was opened recently and still works. So after the computer was off, the list comes a few minutes after the start.
 - Bikes are chosen by `Score.rank()`, which pulls a score based on few facts towards 50. Bikes without a score come last. In the message, bikes listed for the first time (🆕) come first.
 - Sent lists are stored in `notification` with kind `digest`. They do not affect ordinary alerts. With no matching bikes nothing is sent.
+
+### Repeat after a change of rules (`RulesUpdateService`)
+
+- Older messages stay in Telegram and can be wrong after a change of rules or `buyer.*` settings. After a restart with other rules, the bikes on sale whose answer differs from the last one sent are repeated: matches one by one (🔄, best first), then lists of unclear bikes with questions and of bikes that no longer fit with the reason. Sending goes on in the next runs, `telegram.max-per-run` messages each time.
+- Bikes that never got a message count too, so a higher price limit brings the older ads that now fit. New ads (younger than `telegram.max-age`) are left to the ordinary alerts.
+- When no answer changed, nothing is sent. Messages from before the answers were saved count as changed, so the first run repeats everything and explains how to read a message.
+- `rules_version.announced_at` remembers the rules Telegram was last brought in line with. Like the daily list, it waits for a full sweep. After a crash, one message can come twice.
 
 ### Problem reports (`HealthService`, `SiteProblems`)
 

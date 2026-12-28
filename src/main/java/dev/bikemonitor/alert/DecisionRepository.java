@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** Saved decisions. To read them, use the view decision_history. */
 @Repository
@@ -40,6 +41,16 @@ public class DecisionRepository {
                 .update();
         return jdbc.sql("SELECT id FROM rules_version WHERE hash = :hash").param("hash", rules.hash())
                 .query(Long.class).single();
+    }
+
+    /** The rules Telegram was last brought in line with. */
+    public Optional<Long> lastAnnounced() {
+        return jdbc.sql("SELECT id FROM rules_version WHERE announced_at IS NOT NULL ORDER BY announced_at DESC LIMIT 1")
+                .query(Long.class).optional();
+    }
+
+    public void announced(long rulesId, OffsetDateTime now) {
+        jdbc.sql("UPDATE rules_version SET announced_at = :now WHERE id = :id").param("now", now).param("id", rulesId).update();
     }
 
     /** The newest decision of every listing, by listing id. */

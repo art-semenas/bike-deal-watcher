@@ -106,7 +106,7 @@ public class DigestService {
             return;
         }
         doneFor = today;
-        chosen.forEach(i -> repository.recordSent(i.bike(), now));
+        chosen.forEach(i -> repository.recordSent(i.bike(), i.decision().outcome(), now));
         log.info("Sent the daily list: {} of {} matching bikes", chosen.size(), matches.size());
     }
 

@@ -97,9 +97,9 @@ class DigestServiceTest {
         assertTrue(text.contains("2. <a href=\"https://x/1\">Cube Nuroad &lt;b&gt;</a>"), text);
         assertTrue(text.contains("⭐ отличный вариант (") && text.contains("🆕 впервые"), text);
         assertFalse(text.contains("Kona") || text.contains("Trek") || text.contains("Giant"), text);
-        verify(repository).recordSent(eq(good), eq(MORNING));
-        verify(repository).recordSent(eq(great), eq(MORNING));
-        verify(repository, never()).recordSent(eq(poor), any());
+        verify(repository).recordSent(eq(good), eq(AlertRules.Outcome.SEND), eq(MORNING));
+        verify(repository).recordSent(eq(great), eq(AlertRules.Outcome.SEND), eq(MORNING));
+        verify(repository, never()).recordSent(eq(poor), any(), any());
     }
 
     @Test
@@ -144,10 +144,10 @@ class DigestServiceTest {
         when(repository.stillForSale(any(), any())).thenReturn(List.of(bike(1, "Cube Nuroad", GREAT)));
         doThrow(new IOException("down")).when(telegram).sendMessage(any());
         service.run(MORNING);
-        verify(repository, never()).recordSent(any(), any());
+        verify(repository, never()).recordSent(any(), any(), any());
         doNothing().when(telegram).sendMessage(any());
         service.run(MORNING.plusMinutes(2));
-        verify(repository, times(1)).recordSent(any(), any());
+        verify(repository, times(1)).recordSent(any(), any(), any());
     }
 
     @Test

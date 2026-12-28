@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +22,8 @@ import java.util.Set;
 public class AlertRepository {
 
     /**
-     * kind is "new", "price_drop", "digest" (the daily list) or "active" (not for sending); oldPrice is set only for price drops.
+     * kind is "new", "price_drop", "digest" (the daily list), "rules" (repeated after a change of rules) or "active"
+     * (not for sending); oldPrice is set only for price drops.
      * detailsReady: the listing page was read, or reading it failed for good, so there is nothing to wait for.
      */
     public record Candidate(
@@ -40,6 +42,11 @@ public class AlertRepository {
             Map<String, String> details,
             BigDecimal highestPrice,
             OffsetDateTime firstSeen) {
+
+        public Candidate withKind(String newKind) {
+            return new Candidate(id, newKind, url, title, price, oldPrice, currency, city, params, description,
+                    categories, detailsReady, details, highestPrice, firstSeen);
+        }
     }
 
     private static final String NEW_SQL = """
@@ -187,12 +194,13 @@ public class AlertRepository {
     }
 
     /** Writes the alert down before it is sent. False: it was already sent or is being sent. */
-    public boolean claim(Candidate c, OffsetDateTime now) {
+    public boolean claim(Candidate c, AlertRules.Outcome outcome, OffsetDateTime now) {
         return jdbc.sql("""
-                        INSERT INTO notification (listing_id, kind, price, sent_at, delivered)
-                        VALUES (:id, :kind, :price, :now, FALSE) ON CONFLICT DO NOTHING
+                        INSERT INTO notification (listing_id, kind, price, outcome, sent_at, delivered)
+                        VALUES (:id, :kind, :price, :outcome, :now, FALSE) ON CONFLICT DO NOTHING
                         """)
                 .param("id", c.id())
+                .param("outcome", outcome.name())
                 .param("kind", c.kind())
                 .param("price", c.price(), Types.NUMERIC)
                 .param("now", now)
@@ -225,9 +233,29 @@ public class AlertRepository {
                 .list();
     }
 
-    public void recordSent(Candidate c, OffsetDateTime now) {
-        jdbc.sql("INSERT INTO notification (listing_id, kind, price, sent_at) VALUES (:id, :kind, :price, :now)")
+    /**
+     * What Telegram said last about every bike it ever mentioned; the value is null when that was not saved.
+     * onlyRepeated: null also for bikes that were not repeated after a change of rules yet.
+     */
+    public Map<Long, AlertRules.Outcome> lastTold(boolean onlyRepeated) {
+        Map<Long, AlertRules.Outcome> told = new HashMap<>();
+        jdbc.sql("""
+                        SELECT DISTINCT ON (listing_id) listing_id,
+                               CASE WHEN kind = 'rules' OR NOT :onlyRepeated THEN outcome END AS outcome
+                          FROM notification ORDER BY listing_id, (:onlyRepeated AND kind = 'rules') DESC, id DESC
+                        """)
+                .param("onlyRepeated", onlyRepeated)
+                .query(rs -> {
+                    String outcome = rs.getString("outcome");
+                    told.put(rs.getLong("listing_id"), outcome == null ? null : AlertRules.Outcome.valueOf(outcome));
+                });
+        return told;
+    }
+
+    public void recordSent(Candidate c, AlertRules.Outcome outcome, OffsetDateTime now) {
+        jdbc.sql("INSERT INTO notification (listing_id, kind, price, outcome, sent_at) VALUES (:id, :kind, :price, :outcome, :now)")
                 .param("id", c.id())
+                .param("outcome", outcome.name())
                 .param("kind", c.kind())
                 .param("price", c.price(), Types.NUMERIC)
                 .param("now", now)

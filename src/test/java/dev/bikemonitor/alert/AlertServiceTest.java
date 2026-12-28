@@ -68,7 +68,7 @@ class AlertServiceTest {
                 tp, buyer, new MarketPrices(market, preFilter, buyer),
                 new Scorer(new ScoreProperties(25, 20, 20, 15, 10, 5)));
         when(telegram.isConfigured()).thenReturn(true);
-        when(repository.claim(any(), any())).thenReturn(true);
+        when(repository.claim(any(), any(), any())).thenReturn(true);
     }
 
     private static AlertRepository.Candidate bike(long id, String kind, String description, boolean ready) {
@@ -100,11 +100,11 @@ class AlertServiceTest {
         assertTrue(review.contains("<code>Sveiki! ") && review.contains("Kokie stabdžiai"), review);
         assertTrue(review.contains("Ar dviratis tiktų 180 cm ūgio žmogui?"), review);
 
-        verify(repository).claim(eq(match), any());
-        verify(repository).claim(eq(unclear), any());
-        verify(repository, never()).claim(eq(mechanical), any());
-        verify(repository, never()).claim(eq(waiting), any());
-        verify(repository, never()).claim(eq(badDrop), any());
+        verify(repository).claim(eq(match), any(), any());
+        verify(repository).claim(eq(unclear), any(), any());
+        verify(repository, never()).claim(eq(mechanical), any(), any());
+        verify(repository, never()).claim(eq(waiting), any(), any());
+        verify(repository, never()).claim(eq(badDrop), any(), any());
 
         service.run(); // the same drops are not logged again
         assertEquals(3, output.getAll().split("No alert \\(", -1).length);
@@ -202,8 +202,8 @@ class AlertServiceTest {
         service.run();
 
         verify(telegram, times(1)).sendMessage(any());
-        verify(repository).claim(eq(drop), any());
-        verify(repository).claim(eq(fresh), any());
+        verify(repository).claim(eq(drop), any(), any());
+        verify(repository).claim(eq(fresh), any(), any());
     }
 
     private static ListingInput sold(long id, String title, String price) {
@@ -268,12 +268,12 @@ class AlertServiceTest {
     void alertIsWrittenDownBeforeSending() throws Exception {
         var first = bike(1, "new", GOOD, true);
         when(repository.newListings(any(), any())).thenReturn(List.of(first, bike(2, "new", GOOD, true)));
-        when(repository.claim(eq(first), any())).thenReturn(false); // sent already
+        when(repository.claim(eq(first), any(), any())).thenReturn(false); // sent already
 
         service.run();
 
         InOrder order = inOrder(repository, telegram);
-        order.verify(repository).claim(argThat(c -> c.id() == 2), any());
+        order.verify(repository).claim(argThat(c -> c.id() == 2), any(), any());
         order.verify(telegram).sendMessage(contains("Bike &lt;2&gt;"));
         order.verify(repository).delivered(2);
         verify(telegram, times(1)).sendMessage(any());

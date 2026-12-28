@@ -78,7 +78,7 @@ Under `src/main/java/dev/bikemonitor/`:
 - `crawl`: sweeps, ad details, checking whether missing ads are gone. `skelbiu`: site client and page parsers.
 - `listing`: storage and price history.
 - `eval`: `attribute` reads facts from the text, `component` holds brand, groupset, size and factory brake tables, `prefilter` holds the buyer rules (`PreFilter`, `SizeRule`, `FactoryBrakes`, `Handlebar`, `OtherModels`, `SeveralBikes`), `price` compares with similar bikes, `score` gives 0–100 points.
-- `alert`: `AlertRules` decides, `AlertMessage` formats, `ReviewNotes` asks about unclear facts, `ViewingNotes` builds the "Проверить" section. `telegram`: sends.
+- `alert`: `AlertRules` decides, `RulesUpdateService` repeats bikes whose answer changed with the rules, `AlertMessage` formats, `ReviewNotes` asks about unclear facts, `ViewingNotes` builds the "Проверить" section. `telegram`: sends.
 
 ## Rules that are easy to break
 
@@ -88,13 +88,14 @@ Under `src/main/java/dev/bikemonitor/`:
 - Gravel bikes filed in other categories are found by title or model (`GravelBikes`). Their `category` in the rules is null.
 - Frame size depends on brand and rider height. The same letter means different sizes. The charts are in `src/main/resources/frame-sizes.csv`, one line per size and chart, always with a source. One size can have several charts; it is rejected only if all of them reject it. A new brand also needs an entry in `BrandCatalog`. Never invent a chart: without one the size stays unclear. A mistake in the file stops the start of the app and names the line.
 - If the ad does not name the brake type, the model can: `src/main/resources/factory-brakes.csv`, always with a source, never from memory. A line must hold for every version it covers; otherwise narrow it by groupset, rear speeds or years, or leave the model out. Hydraulic counts as PASS with a question for the seller. Mechanical follows the buyer's policy, so a wrong line hides good bikes. `cable-hydraulic` (TRP HY/RD on Triban 520) has its own setting and beats the seller's words, because sellers call these brakes both mechanical and hydraulic. "Claris or Sora means mechanical" is not a safe rule: the 2020 Giant Revolt 2 is hydraulic.
+- After a restart with changed rules or `buyer.*` settings, the app itself sends the bikes whose answer changed. Tell the owner to expect these messages. Pass the outcome to every new call that writes to `notification`.
 - A flat handlebar follows `buyer.flat-handlebar`. Most ads do not mention the handlebar; that is not a reason to ask.
 - `OtherModels` lists only models that are never gravel bikes. When in doubt, leave a model out.
 - An ad is marked removed only when its own page says so, not because a sweep missed it.
 - Sellers choose a wrong maker from the list. If the model field or the title names another brand, the brand is unclear and no size chart is used.
 - A broken part makes an ad unclear; only "the bike does not work" rejects it.
 - Read ads literally: sellers mention other bikes, replaced parts and tyre mileage in descriptions. "Mechaninės" and "mechaninis" are about the gears, "mechaniniai" about the brakes. GRX is the name of gears and of brakes: it means hydraulic only when it is said of the brakes. "Rėmas" in a title usually describes a whole bike, "domina keitimas" is a seller who offers a swap.
-- Database changes: add the next `changes/NNN-name.sql` (next free: `013`) and list it in `db.changelog-master.yaml`. Never edit one that has run.
+- Database changes: add the next `changes/NNN-name.sql` (next free: `014`) and list it in `db.changelog-master.yaml`. Never edit one that has run.
 
 ## Style
 

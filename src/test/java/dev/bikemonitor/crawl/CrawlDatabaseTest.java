@@ -180,7 +180,7 @@ class CrawlDatabaseTest {
         assertEquals(0, new BigDecimal("700").compareTo(drops.get(0).oldPrice()));
         assertEquals(0, new BigDecimal("700").compareTo(drops.get(0).highestPrice()));
         assertEquals(2, Duration.between(drops.get(0).firstSeen(), now.plusSeconds(1)).toDays());
-        alerts.recordSent(drops.get(0), now);
+        alerts.recordSent(drops.get(0), AlertRules.Outcome.SEND, now);
         assertTrue(alerts.priceDrops(List.of(GRAVEL), now.minusHours(1), 5).isEmpty());
     }
 
@@ -225,7 +225,7 @@ class CrawlDatabaseTest {
         assertEquals(List.of("Bike 1", "Bike 3"), bikes.stream().map(AlertRepository.Candidate::title).toList());
 
         assertFalse(alerts.digestSentSince(now.minusHours(1)));
-        alerts.recordSent(bikes.get(0), now);
+        alerts.recordSent(bikes.get(0), AlertRules.Outcome.SEND, now);
         assertTrue(alerts.digestSentSince(now.minusHours(1)));
         assertFalse(alerts.digestSentSince(now.plusSeconds(1)));
         assertEquals(java.util.Set.of(bikes.get(0).id()), alerts.listedInDigest());
@@ -290,18 +290,52 @@ class CrawlDatabaseTest {
         save(1, "700", GRAVEL, now);
         AlertRepository alerts = new AlertRepository(jdbc, mapper);
         AlertRepository.Candidate bike = alerts.newListings(List.of(GRAVEL), now.minusHours(1)).get(0);
-        assertTrue(alerts.claim(bike, now));
-        assertFalse(alerts.claim(bike, now));
+        assertTrue(alerts.claim(bike, AlertRules.Outcome.SEND, now));
+        assertFalse(alerts.claim(bike, AlertRules.Outcome.SEND, now));
         assertEquals(List.of("Bike 1"), alerts.interrupted().stream().map(AlertRepository.Interrupted::title).toList());
 
         alerts.release(bike.id());
         assertEquals(1, alerts.newListings(List.of(GRAVEL), now.minusHours(1)).size());
 
-        assertTrue(alerts.claim(bike, now));
+        assertTrue(alerts.claim(bike, AlertRules.Outcome.SEND, now));
         alerts.delivered(bike.id());
         alerts.release(bike.id()); // a delivered alert stays
         assertEquals(0, alerts.interrupted().size());
         assertEquals(0, alerts.newListings(List.of(GRAVEL), now.minusHours(1)).size());
+    }
+
+    @Test
+    void lastAnswerAndAnnouncedRulesAreRemembered() throws Exception {
+        for (int i = 1; i <= 3; i++) {
+            save(i, "700", GRAVEL, now);
+        }
+        AlertRepository alerts = new AlertRepository(jdbc, mapper);
+        List<AlertRepository.Candidate> bikes = alerts.newListings(List.of(GRAVEL), now.minusHours(1));
+        alerts.claim(bikes.get(0), AlertRules.Outcome.REVIEW, now);
+        alerts.recordSent(bikes.get(0).withKind("rules"), AlertRules.Outcome.SEND, now);
+        alerts.recordSent(bikes.get(0).withKind("price_drop"), AlertRules.Outcome.REVIEW, now);
+        alerts.recordSent(bikes.get(1), AlertRules.Outcome.SEND, now);
+        jdbc.sql("INSERT INTO notification (listing_id, kind, sent_at) VALUES (:id, 'new', now())")
+                .param("id", bikes.get(2).id()).update(); // a row from before the answer was saved
+
+        Map<Long, AlertRules.Outcome> told = alerts.lastTold(false);
+        assertEquals(AlertRules.Outcome.REVIEW, told.get(bikes.get(0).id()));
+        assertEquals(AlertRules.Outcome.SEND, told.get(bikes.get(1).id()));
+        assertTrue(told.containsKey(bikes.get(2).id()) && told.get(bikes.get(2).id()) == null);
+        Map<Long, AlertRules.Outcome> repeated = alerts.lastTold(true);
+        assertEquals(AlertRules.Outcome.SEND, repeated.get(bikes.get(0).id()));
+        assertTrue(repeated.containsKey(bikes.get(1).id()) && repeated.get(bikes.get(1).id()) == null);
+
+        DecisionRepository rules = new DecisionRepository(jdbc);
+        assertTrue(rules.lastAnnounced().isEmpty());
+        List<Long> ids = new ArrayList<>();
+        for (String hash : List.of("a", "b")) {
+            ids.add(jdbc.sql("INSERT INTO rules_version (hash, settings, first_used) VALUES (:hash, '', now()) RETURNING id")
+                    .param("hash", hash).query(Long.class).single());
+        }
+        rules.announced(ids.get(1), now);
+        rules.announced(ids.get(0), now.plusHours(1)); // back to the older settings
+        assertEquals(ids.get(0), rules.lastAnnounced().orElseThrow());
     }
 
     // --- gravel bikes in other categories

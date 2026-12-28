@@ -24,7 +24,11 @@ final class AlertMessage {
                          Score score, int riderHeightCm, OffsetDateTime now) {
         StringBuilder sb = new StringBuilder();
         sb.append(decision.outcome() == AlertRules.Outcome.REVIEW ? "❓ Нужно уточнить" : "✅ Подходит").append(" · ")
-                .append("price_drop".equals(c.kind()) ? "📉 цена снизилась" : "🆕 новое объявление").append('\n');
+                .append(switch (c.kind()) {
+                    case "price_drop" -> "📉 цена снизилась";
+                    case RulesUpdateService.KIND -> "🔄 проверено заново";
+                    default -> "🆕 новое объявление";
+                }).append('\n');
         sb.append("<a href=\"").append(escape(c.url())).append("\">").append(escape(c.title())).append("</a>\n");
 
         if ("price_drop".equals(c.kind()) && c.oldPrice() != null && c.price() != null) {
