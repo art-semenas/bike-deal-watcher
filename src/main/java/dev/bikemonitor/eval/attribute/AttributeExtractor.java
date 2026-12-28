@@ -87,6 +87,11 @@ public final class AttributeExtractor {
     /** The brakes of other bikes: "mazesne stabdymo galia, palyginti su hidrauliniais stabdziais". */
     private static final Pattern COMPARED_WITH = Pattern.compile(
             "(?<![a-z])(?:(?:palygint\\w*|lyginant)\\s+su|compared\\s+(?:to|with)|than)\\s+(?:[a-z]+\\s+){0,2}$");
+    /** "Priekiniai hidrauliniai diskiniai stabdziai", "hidraulinis priekinis stabdis". */
+    private static final Pattern FRONT_BEFORE = Pattern.compile("(?<![a-z])priekin\\w*\\s+(?:(?:diskin|stabd)\\w*\\s+){0,2}$");
+    private static final Pattern FRONT_AFTER = Pattern.compile("^\\s+priekin\\w*\\s+(?:diskin\\w*\\s+)?stabd");
+    private static final Pattern REAR_BRAKE = Pattern.compile(
+            "(?<![a-z])(?:galin\\w*|gale(?![a-z]))[^.,;\\n]{0,30}(?:stabd|hidraul)");
     private static final Pattern REPLACED = Pattern.compile(
             "(?:pakeist\\w*|keist\\w*|nauj\\w*|new)\\s+(?:grandin\\w*|kasete\\w*|kaladel\\w*|padang\\w*|tross\\w*|chain|cassette|pads?|tyres?|tires?)");
 
@@ -163,6 +168,15 @@ public final class AttributeExtractor {
         return null;
     }
 
+    /** Every "hydraulic" is said of the front brake, and the rear brake is not mentioned at all. */
+    private static boolean onlyFrontHydraulic(NormalizedText t) {
+        String s = t.plain();
+        return !REAR_BRAKE.matcher(s).find() && Keywords.HYDRAULIC.find(t).stream()
+                .filter(h -> !h.negated() && nearBrakeWord(t, h))
+                .allMatch(h -> FRONT_BEFORE.matcher(s.substring(0, h.start())).find()
+                        || FRONT_AFTER.matcher(s.substring(h.end())).find());
+    }
+
     static Fact<BrakeType> brakes(NormalizedText t, Source src) {
         KeywordRule.Hit hydModel = Keywords.HYDRAULIC_MODEL.firstPositive(t);
         KeywordRule.Hit mechModel = Keywords.MECHANICAL_MODEL.firstPositive(t);
@@ -179,6 +193,9 @@ public final class AttributeExtractor {
         if (hyd != null) {
             if (rim != null && !isDisc) {
                 return Fact.of(BrakeType.RIM, snip(t, rim), src, Confidence.LOW);
+            }
+            if (hydModel == null && onlyFrontHydraulic(t)) {
+                return Fact.of(BrakeType.FRONT_HYDRAULIC, snip(t, hyd), src, Confidence.MEDIUM);
             }
             return Fact.of(BrakeType.HYDRAULIC_DISC, snip(t, hyd), src,
                     isDisc ? Confidence.HIGH : Confidence.MEDIUM);

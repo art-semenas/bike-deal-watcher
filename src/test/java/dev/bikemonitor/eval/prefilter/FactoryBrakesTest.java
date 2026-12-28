@@ -19,7 +19,7 @@ class FactoryBrakesTest {
     private static PreFilterResult.Check brakes(MechanicalDiscPolicy policy, String title, String description,
                                                 Map<String, String> details) {
         BuyerProfile p = new BuyerProfile(180, 3, new BigDecimal("300"), new BigDecimal("600"), new BigDecimal("800"),
-                policy, MechanicalDiscPolicy.ACCEPT, List.of(GRAVEL));
+                policy, MechanicalDiscPolicy.ACCEPT, MechanicalDiscPolicy.REVIEW, List.of(GRAVEL));
         ListingInput in = new ListingInput(0, null, title, description, new BigDecimal("700"), "EUR", null, GRAVEL,
                 List.of(), details);
         return new PreFilter(p).evaluate(in).checks().stream().filter(c -> c.name().equals("brakes"))

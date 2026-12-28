@@ -57,6 +57,14 @@ final class ReviewNotes {
                     "Kokie stabdžiai: hidrauliniai diskiniai, mechaniniai diskiniai ar ratlankiniai?");
             case "BRAKES_DISC_TYPE_UNKNOWN" -> new Note("дисковые тормоза, но неясно, гидравлика или механика" + seen,
                     "Ar diskiniai stabdžiai hidrauliniai, ar mechaniniai?");
+            case "BRAKES_REAR_UNKNOWN" -> new Note("гидравлическим назван только передний тормоз, о заднем ничего не сказано" + seen,
+                    "Ar galinis stabdis taip pat hidraulinis?");
+            case "HANDLEBAR_FLAT" -> new Note("руль прямой, а не изогнутый" + seen + ": решите, подходит ли вам такой", null);
+            case "HANDLEBAR_UNCLEAR" -> new Note("руль может быть прямым: эту модель продают с прямым и с изогнутым" + seen,
+                    "Ar vairas tiesus, ar lenktas (gravel)?");
+            case "MAKER_IMPOSSIBLE" -> new Note("производителем указан " + c.evidence()
+                    + ", но он делает только складные велосипеды: настоящий бренд неизвестен",
+                    "Koks tikras dviračio gamintojas ir modelis? Ar galite atsiųsti užrašų ant rėmo ir stabdžių nuotraukas?");
             case "BRAKES_CONFLICT" -> new Note("данные о тормозах расходятся" + seen,
                     "Ar diskiniai stabdžiai hidrauliniai, ar mechaniniai?");
             case "BRAKES_MECHANICAL" -> new Note("тормоза механические" + seen,

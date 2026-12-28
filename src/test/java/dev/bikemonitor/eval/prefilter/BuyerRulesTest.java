@@ -24,7 +24,7 @@ class BuyerRulesTest {
 
     private static BuyerProfile profile(int height, MechanicalDiscPolicy brakes) {
         return new BuyerProfile(height, 3, new BigDecimal("300"), new BigDecimal("600"), new BigDecimal("800"),
-                brakes, MechanicalDiscPolicy.ACCEPT, List.of(GRAVEL));
+                brakes, MechanicalDiscPolicy.ACCEPT, MechanicalDiscPolicy.REVIEW, List.of(GRAVEL));
     }
 
     private static PreFilterResult run(BuyerProfile p, String title, String description, String price) {
@@ -214,6 +214,112 @@ class BuyerRulesTest {
         assertEquals(CheckStatus.UNKNOWN, c.status());
     }
 
+    /** The brand has no chart, so only the cm would decide. */
+    @ParameterizedTest
+    @CsvSource({
+            "Aliuminio rėmas S dydis, 54 cm, UNKNOWN, SIZE_CONFLICT",
+            "Aliuminio rėmas XL dydis, 56 cm, UNKNOWN, SIZE_CONFLICT",
+            "Aliuminio rėmas M dydis, 54 cm, PASS, SIZE_CM_ESTIMATE",
+            "Aliuminio rėmas L dydis, 56 cm, PASS, SIZE_CM_ESTIMATE",
+            "Aliuminio rėmas, 54 cm, PASS, SIZE_CM_ESTIMATE",
+            // both say that it is too small
+            "Aliuminio rėmas S dydis, 49 cm, FAIL, SIZE_CM_ESTIMATE"})
+    void letterThatNeverFitsMakesTheCmDoubtful(String text, String cm, CheckStatus status, String code) {
+        ListingInput in = new ListingInput(1, null, "Stevents Supreme gravel dviratis", text, new BigDecimal("680"), "EUR",
+                null, GRAVEL, List.of(), Map.of("Gamintojas", "Stevens", "Rėmo dydis", cm));
+        PreFilterResult.Check c = check(new PreFilter(profile(180, MechanicalDiscPolicy.REJECT)).evaluate(in), "size");
+        assertEquals(code, c.reasonCode());
+        assertEquals(status, c.status());
+    }
+
+    private static PreFilterResult handlebar(MechanicalDiscPolicy policy, String title, String description, String model) {
+        BuyerProfile p = new BuyerProfile(180, 3, new BigDecimal("300"), new BigDecimal("600"), new BigDecimal("800"),
+                MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT, policy, List.of(GRAVEL));
+        return new PreFilter(p).evaluate(new ListingInput(1, null, title, description, new BigDecimal("500"), "EUR", null,
+                GRAVEL, List.of("Naudotas"), model == null ? Map.of() : Map.of("Modelis", model)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Custom flatbar gravel procejct 56cm, geras, , HANDLEBAR_FLAT",
+            "Niner Rlt fitness/gravel, L dydis. Perdarytas Niner RLT į flatbar vairą, , HANDLEBAR_FLAT",
+            "Dviratis Bulls Espresso Grinder Gravel, Vairas (v) BULLS Sport S Flatbar, , HANDLEBAR_FLAT",
+            "Cube gravel, naudotas gravel tiesų vairu, , HANDLEBAR_FLAT",
+            "Cube gravel, Vairas: tiesus, , HANDLEBAR_FLAT",
+            "KTM X-Strada 30 Fit, geras, , HANDLEBAR_FLAT",
+            // sold with both handlebars, and the seller does not say which one it is
+            "KTM strada, 28 ratai M 55 cm dydžio rėmas galinis permetėjas sram rival, , HANDLEBAR_UNCLEAR",
+            "KTM gravel, geras, X-Strada 20, HANDLEBAR_UNCLEAR",
+            "Gravel flatbar, pridedu ir drop bar vairą, , HANDLEBAR_UNCLEAR",
+            // these versions have a drop bar
+            "KTM X-strada Elite dviratis gravel/plentinės, geras, X-Strada Elite, ",
+            "KTM strada, geras, X STRADA ELITE, ",
+            "KTM X-strada Lfc 28er L 2x10s Shimano GRX, geras, X-STRADA LFC, ",
+            "KTM strada 30, vairas drop-bar, , ",
+            // other bikes and other words
+            "3t Strada Italia Dura Ace (L), geras, , ",
+            "Rose Hobo Dropbar gravel M dydis 1x11 GRX, geras, , ",
+            "Felt XL steel hybrid/gravel bike 700c, vairo ragai ir 2 gertuvių laikikliai, , ",
+            "Cube Nuroad Pro Fe, Vairas: CUBE Gravel Race Bar – gravel tipo lenktas vairas, , "})
+    void flatHandlebarIsAQuestionForTheBuyer(String title, String description, String model, String code) {
+        PreFilterResult r = handlebar(MechanicalDiscPolicy.REVIEW, title, description, model);
+        assertEquals(code, r.checks().stream().filter(c -> c.name().equals("handlebar"))
+                .map(PreFilterResult.Check::reasonCode).findFirst().orElse(null));
+        assertTrue(code == null || check(r, "handlebar").status() == CheckStatus.UNKNOWN);
+        assertTrue(handlebar(MechanicalDiscPolicy.ACCEPT, title, description, model).checks().stream()
+                .noneMatch(c -> c.name().equals("handlebar")));
+        // only a stated flat bar rejects
+        assertEquals("HANDLEBAR_FLAT".equals(code), handlebar(MechanicalDiscPolicy.REJECT, title, description, model).checks()
+                .stream().anyMatch(c -> c.name().equals("handlebar") && c.status() == CheckStatus.FAIL));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Gravel dviratis, Brompton, UNKNOWN",
+            "Gravel dviratis, Kita, PASS",
+            // the title names the real maker
+            "Boardman ADV gravel, Brompton, PASS",
+            "Boardman ADV gravel, Boardman, PASS"})
+    void makerOfFoldingBikesCannotBeRight(String title, String maker, CheckStatus expected) {
+        ListingInput in = new ListingInput(1, null, title, "Angliškas naujas dviratis", new BigDecimal("720"), "EUR", "Vilnius",
+                GRAVEL, List.of(), Map.of("Gamintojas", maker, "Rėmo dydis", "55 cm", "Stabdžių tipas", "Hidrauliniai",
+                "Ratų dydis", "28″", "Būklė", "Naujas"));
+        PreFilterResult r = new PreFilter(profile(180, MechanicalDiscPolicy.REJECT)).evaluate(in);
+        assertEquals(expected, r.overall());
+        assertEquals(expected == CheckStatus.UNKNOWN, r.has("MAKER_IMPOSSIBLE"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "TRŪKUMAI: 1. Nėra galinių stabdžių - leidžia ranekenėlė. Hidrauliniai diskiniai stabdžiai RS505; UNKNOWN",
+            "Hidrauliniai diskiniai stabdžiai, galinio stabdžio nėra; UNKNOWN",
+            "Hidrauliniai diskiniai stabdžiai, reikia pakeisti priekines ir galines stabdžių kaladėles; PASS",
+            "Nėra jokių defektų, galiniai ir priekiniai hidrauliniai stabdžiai; PASS"})
+    void missingBrakeMakesTheAdUnclear(String text, CheckStatus expected) {
+        PreFilterResult.Check c = check(run(profile(180, MechanicalDiscPolicy.REJECT), "Scott speedster CX 10, 1x11, L dydis",
+                text + ". Naudotas", "350"), "condition");
+        assertEquals(expected, c.status());
+        assertEquals(expected == CheckStatus.UNKNOWN, c.reasonCode().equals("CONDITION_BROKEN_PART"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "Pilna GRX komplektacija, priekiniai hidrauliniai diskiniai stabdžiai.; ; UNKNOWN; BRAKES_REAR_UNKNOWN",
+            "Priekinis stabdis hidraulinis; Diskiniai; UNKNOWN; BRAKES_REAR_UNKNOWN",
+            // the site's field says it of both
+            "Priekiniai hidrauliniai diskiniai stabdžiai; Hidrauliniai; PASS; BRAKES_HYDRAULIC_DISC",
+            "Priekiniai ir galiniai hidrauliniai diskiniai stabdžiai; ; PASS; BRAKES_HYDRAULIC_DISC",
+            "Karboninė priekinė šakė, hidrauliniai diskiniai stabdžiai; ; PASS; BRAKES_HYDRAULIC_DISC",
+            "Priekinė žvaigždė Naujai sumontuoti hidrauliniai diskiniai stabdžiai; ; PASS; BRAKES_HYDRAULIC_DISC",
+            "Priekinis hidraulinis diskinis stabdis, galinis mechaninis diskinis stabdis; ; UNKNOWN; BRAKES_CONFLICT"})
+    void onlyTheFrontBrakeIsHydraulic(String text, String field, CheckStatus status, String code) {
+        ListingInput in = new ListingInput(1, null, "Diamant 137 Gravelis", text, new BigDecimal("700"), "EUR", null, GRAVEL,
+                List.of(), field == null ? Map.of() : Map.of("Stabdžių tipas", field));
+        PreFilterResult.Check c = check(new PreFilter(profile(180, MechanicalDiscPolicy.REJECT)).evaluate(in), "brakes");
+        assertEquals(code, c.reasonCode());
+        assertEquals(status, c.status());
+    }
+
     @ParameterizedTest
     @CsvSource({
             "REJECT, mechaniniai diskiniai stabdžiai, FAIL",
@@ -231,6 +337,7 @@ class BuyerRulesTest {
             "Specialized Sirrus carbon, Kita, , FAIL",
             "Cube Nulane C:62 SLX (2027m), Cube, , FAIL",
             "Cube SL Road Pro, Cube, Sl Road Pro, FAIL",
+            "White riche L, WHITE, Riche, FAIL",
             "Fx Sport 5 karbon, Trek, FX sport 5, FAIL",
             "Trek Fx7.5 hibridinis dviratis, Kita, , FAIL",
             "Tvarkingas hibridinis dviratis Scott Sub Cross 40, Scott, Scoot Sub cross, FAIL",
@@ -244,6 +351,8 @@ class BuyerRulesTest {
             "Cube Nuroad C:62 Race, Cube, Nuroad, PASS",
             "Merida Cyclo Cross 500, Merida, 500 Cyclo Cross, PASS",
             "KTM X Strada Elite, KTM, X STRADA ELITE, PASS",
+            "White GX Ltd Gravelis - GRX 2x10 M/l Dydis, WHITE, , PASS",
+            "Gravel dviratis, WHITE, White GX lite 25 IVORY, PASS",
             "Giant Toughroad 3, Giant, Toughroad 3, PASS",
             "Canyon Endurace Allroad, Canyon, Endurace Allroad, PASS",
             // several bikes: another one may be a gravel bike
@@ -287,7 +396,7 @@ class BuyerRulesTest {
     @Test
     void minimumAboveMaximumIsRejected() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> new BuyerProfile(180, 3,
-                new BigDecimal("300"), new BigDecimal("200"), new BigDecimal("200"), MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT,
+                new BigDecimal("300"), new BigDecimal("200"), new BigDecimal("200"), MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT, MechanicalDiscPolicy.REVIEW,
                 List.of(GRAVEL)));
         assertTrue(e.getMessage().contains("buyer.max-price-eur"));
     }

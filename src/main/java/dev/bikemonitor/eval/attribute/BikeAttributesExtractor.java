@@ -160,6 +160,10 @@ public final class BikeAttributesExtractor {
         if (a == b) {
             return true;
         }
+        if (a == BrakeType.FRONT_HYDRAULIC || b == BrakeType.FRONT_HYDRAULIC) {
+            BrakeType other = a == BrakeType.FRONT_HYDRAULIC ? b : a;
+            return other == BrakeType.HYDRAULIC_DISC || other == BrakeType.DISC_UNSPECIFIED;
+        }
         if (a == BrakeType.DISC_UNSPECIFIED || b == BrakeType.DISC_UNSPECIFIED) {
             return a != BrakeType.RIM && b != BrakeType.RIM;
         }
@@ -169,6 +173,10 @@ public final class BikeAttributesExtractor {
 
     /** "Disc" says less than "hydraulic disc"; "disc" in one place and "mechanical" in another make a mechanical disc. */
     private static Fact<BrakeType> exactBrakes(Fact<BrakeType> first, Fact<BrakeType> next) {
+        if (first.value() == BrakeType.FRONT_HYDRAULIC || next.value() == BrakeType.FRONT_HYDRAULIC) {
+            // the site's field or the title can say that both are hydraulic; plain "disc" says less
+            return next.value() == BrakeType.HYDRAULIC_DISC || first.value() == BrakeType.DISC_UNSPECIFIED ? next : first;
+        }
         if (first.value() == next.value() || !vague(first.value())) {
             return first;
         }

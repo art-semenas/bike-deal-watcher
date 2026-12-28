@@ -10,7 +10,7 @@ import java.util.List;
 public record BuyerProfile(int riderHeightCm, int sizeToleranceCm,
                            BigDecimal minPriceEur, BigDecimal targetPriceEur, BigDecimal maxPriceEur,
                            MechanicalDiscPolicy mechanicalDiscBrakes, MechanicalDiscPolicy cableHydraulicDiscBrakes,
-                           List<String> gravelCategories) {
+                           MechanicalDiscPolicy flatHandlebar, List<String> gravelCategories) {
 
     public BuyerProfile {
         if (minPriceEur.compareTo(maxPriceEur) > 0) {
@@ -21,6 +21,7 @@ public record BuyerProfile(int riderHeightCm, int sizeToleranceCm,
 
     public static BuyerProfile defaults() {
         return new BuyerProfile(180, 3, new BigDecimal("300"), new BigDecimal("1000"), new BigDecimal("1000"),
-                MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT, List.of("gravel-krosiniai-dviraciai"));
+                MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT, MechanicalDiscPolicy.REVIEW,
+                List.of("gravel-krosiniai-dviraciai"));
     }
 }

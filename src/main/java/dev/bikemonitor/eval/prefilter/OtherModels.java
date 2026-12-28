@@ -36,6 +36,7 @@ final class OtherModels {
             e("ktm", "life\\s?track"),
             e("marin", "dsx"),
             e("bulls", "cross\\s*flyer"),
+            e("white", "riche"),
             // mountain
             e("scott", "aspect"),
             e("cube", "reaction|ams|elite\\s+c:?\\s?[0-9]+"),

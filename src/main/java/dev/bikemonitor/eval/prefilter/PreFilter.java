@@ -19,6 +19,7 @@ import dev.bikemonitor.eval.text.TextNormalizer;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -31,6 +32,9 @@ public final class PreFilter {
 
     /** 29" and 28"/700c share the rim diameter, and a gravel bike rarely has anything else. */
     private static final Set<String> MINOR_FOR_GRAVEL = Set.of("WHEELS_UNKNOWN", "WHEELS_29_NEEDS_CHECK");
+
+    /** Makers of folding bikes only. A seller who chose one of them for a gravel bike chose a wrong maker. */
+    private static final Set<String> FOLDING_ONLY_MAKERS = Set.of("brompton");
 
     private final BuyerProfile profile;
     private final SizeRule sizeRule;
@@ -56,6 +60,8 @@ public final class PreFilter {
             checks.add(sizeRule.evaluate(a));
             checks.add(brakes(in, a, warnings));
             checks.add(wheels(a, warnings));
+            handlebar(in).ifPresent(checks::add);
+            maker(a).ifPresent(checks::add);
         }
         checks.add(condition(a, warnings));
         for (Contradiction c : a.contradictions) {
@@ -168,6 +174,8 @@ public final class PreFilter {
                         b.value() == BrakeType.MECHANICAL_DISC, b.evidence(), warnings);
             case RIM:
                 return check("brakes", CheckStatus.FAIL, "BRAKES_RIM", b.evidence());
+            case FRONT_HYDRAULIC:
+                return check("brakes", CheckStatus.UNKNOWN, "BRAKES_REAR_UNKNOWN", b.evidence());
             default:
                 return check("brakes", CheckStatus.UNKNOWN, "BRAKES_DISC_TYPE_UNKNOWN", b.evidence());
         }
@@ -181,6 +189,28 @@ public final class PreFilter {
         warnings.add(code);
         boolean accepted = policy == MechanicalDiscPolicy.ACCEPT && disc;
         return check("brakes", accepted ? CheckStatus.PASS : CheckStatus.UNKNOWN, code, evidence);
+    }
+
+    /** Empty when the ad gives no reason to think of a flat bar, or when the buyer does not mind one. */
+    private Optional<PreFilterResult.Check> handlebar(ListingInput in) {
+        if (profile.flatHandlebar() == MechanicalDiscPolicy.ACCEPT) {
+            return Optional.empty();
+        }
+        return Handlebar.find(in).map(h -> {
+            if (!h.flat()) {
+                return check("handlebar", CheckStatus.UNKNOWN, "HANDLEBAR_UNCLEAR", h.evidence());
+            }
+            return check("handlebar", profile.flatHandlebar() == MechanicalDiscPolicy.REJECT ? CheckStatus.FAIL
+                    : CheckStatus.UNKNOWN, "HANDLEBAR_FLAT", h.evidence());
+        });
+    }
+
+    private static Optional<PreFilterResult.Check> maker(BikeAttributes a) {
+        if (!a.brand.known() || a.brand.conflicting()
+                || !FOLDING_ONLY_MAKERS.contains(a.brand.value().name().toLowerCase(Locale.ROOT))) {
+            return Optional.empty();
+        }
+        return Optional.of(check("maker", CheckStatus.UNKNOWN, "MAKER_IMPOSSIBLE", a.brand.value().name()));
     }
 
     private PreFilterResult.Check wheels(BikeAttributes a, List<String> warnings) {

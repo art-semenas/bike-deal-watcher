@@ -49,7 +49,8 @@ public final class BrandCatalog {
             e("Megamo", BrandTier.UNKNOWN, "megamo", false),
             e("Niner", BrandTier.UNKNOWN, "niner", false),
             e("Triban", BrandTier.UNKNOWN, "triban", false),
-            // no size chart was found for these
+            // no size chart for these
+            e("Boardman", BrandTier.UNKNOWN, "boardman", false),
             e("Bulls", BrandTier.UNKNOWN, "bulls", false),
             e("Fuji", BrandTier.UNKNOWN, "fuji", false),
             e("Gekko", BrandTier.UNKNOWN, "gekko", false),

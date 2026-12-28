@@ -62,7 +62,7 @@ class AlertServiceTest {
         CrawlProperties cp = new CrawlProperties(2, 10, 200, 8000, List.of(), List.of(GRAVEL), 50,
                 Duration.ofHours(24), 20, Duration.ofDays(3));
         BuyerProperties buyer = new BuyerProperties(180, 3, new BigDecimal("300"), new BigDecimal("600"),
-                new BigDecimal("800"), MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT, List.of(GRAVEL));
+                new BigDecimal("800"), MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT, MechanicalDiscPolicy.REVIEW, List.of(GRAVEL));
         PreFilter preFilter = new PreFilter(buyer.toProfile());
         service = new AlertService(repository, new AlertRules(tp, cp, preFilter), telegram,
                 tp, buyer, new MarketPrices(market, preFilter, buyer),

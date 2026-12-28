@@ -34,11 +34,19 @@ public final class Keywords {
     public static final KeywordRule DISC = KeywordRule.negatable("diskin\\w*|disk\\w*|discs?(?![a-z0-9])");
     public static final KeywordRule RIM = KeywordRule.negatable("v[\\s-]?brake\\w*|ratlankin\\w*|rim\\s*brake\\w*");
 
+    // handlebar
+    public static final KeywordRule FLAT_BAR = KeywordRule.negatable(
+            "flat\\s*-?\\s*bar\\w*|ties(?:us|iu|aus|u)\\s+vair\\w*|vair\\w*\\s*[:=-]?\\s*ties(?:us|iu)(?![a-z])");
+    public static final KeywordRule DROP_BAR = KeywordRule.negatable("drop\\s*-?\\s*bar\\w*|lenkt\\w*\\s+vair\\w*");
+
     // condition signals
     public static final KeywordRule PARTS_ONLY = KeywordRule.plain(
             "dalims|dalimis|detalems|for\\s+parts|parts\\s+only|spare\\s+parts");
     private static final String BROKEN_WORDS = "(?:neveik\\w*|sugedes|sugedus\\w*|sugadint\\w*|broken|not\\s+working)";
-    public static final KeywordRule BROKEN = KeywordRule.plain(BROKEN_WORDS);
+    /** "Nera galiniu stabdziu": one of the brakes is missing or does not brake. */
+    private static final String NO_BRAKE = "nera\\s+(?:galin|priekin)\\w*\\s+(?:diskin\\w*\\s+)?stabd\\w*"
+            + "|(?:galin|priekin)\\w*\\s+(?:diskin\\w*\\s+)?stabd\\w*\\s+nera(?![a-z])";
+    public static final KeywordRule BROKEN = KeywordRule.plain(BROKEN_WORDS + "|" + NO_BRAKE);
     /** The bike itself does not work: "dviratis neveikia", but not "dviracio pavaros neveikia". */
     public static final KeywordRule NOT_WORKING = KeywordRule.plain(
             "(?:dvirat(?:is|i)|bike|bicycle)\\s+(?:(?:yra|siuo\\s+metu|is)\\s+)?" + BROKEN_WORDS

@@ -10,7 +10,8 @@ import java.util.Optional;
  * Does the frame fit the rider's height? Best evidence first: the height range in the listing, the brand's size
  * chart, then a rule of thumb for the size in cm. A letter alone never passes, because brands use letters differently,
  * but XL and larger is rejected when the rider is shorter than every XL chart we have starts at. When a brand has
- * several charts for one size, it is rejected only if all of them say so.
+ * several charts for one size, it is rejected only if all of them say so. Without a chart, a letter that fits the rider
+ * at no brand makes a fitting size in cm doubtful.
  */
 final class SizeRule {
 
@@ -64,6 +65,10 @@ final class SizeRule {
                     : off <= CM_BORDERLINE ? CheckStatus.UNKNOWN : CheckStatus.FAIL;
             if (s == CheckStatus.FAIL && brand != null && FrameSizeCatalog.usesLettersOnly(brand)) {
                 s = CheckStatus.UNKNOWN; // probably the seat tube length, which is short on sloping frames
+            }
+            if (s == CheckStatus.PASS && label != null
+                    && FrameSizeCatalog.anyBrand(label).filter(l -> fit(l) != CheckStatus.PASS).isPresent()) {
+                return check(CheckStatus.UNKNOWN, "SIZE_CONFLICT", evidence + " | " + label);
             }
             return check(s, "SIZE_CM_ESTIMATE", evidence);
         }
