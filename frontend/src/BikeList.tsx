@@ -1,9 +1,14 @@
 import type { Bike, Overview } from './api'
-import { dayAndTime, foundAgo, money, select, type Filter, type Sort } from './bikes'
+import { dayAndTime, foundAgo, MAX_COMPARED, money, select, type Filter, type Marks, type Sort, type Tab } from './bikes'
+import { MarkSelect, type OnSaved } from './MyMarkFields'
 import { Photo } from './Photo'
 
 interface Props {
   overview: Overview
+  marks: Marks
+  onSaved: OnSaved
+  chosen: number[]
+  onChoose: (id: number) => void
   outdated: boolean
   filter: Filter
   onFilter: (filter: Filter) => void
@@ -18,14 +23,15 @@ const SORTS: Record<Sort, string> = {
   bargain: 'Выгодные относительно похожих',
 }
 
-export function BikeList({ overview, outdated, filter, onFilter, onReload, onOpen }: Props) {
+export function BikeList({ overview, marks, onSaved, chosen, onChoose, outdated, filter, onFilter, onReload, onOpen }: Props) {
   const { bikes } = overview
-  const shown = select(bikes, filter)
-  const count = (outcome: Filter['outcome']) => select(bikes, { ...filter, outcome }).length
-  const tabs: [Filter['outcome'], string][] = [
+  const shown = select(bikes, filter, marks)
+  const count = (tab: Tab) => select(bikes, { ...filter, tab }, marks).length
+  const tabs: [Tab, string][] = [
     ['SEND', 'Подходит'],
     ['REVIEW', 'Нужно уточнить'],
     ['ALL', 'Все'],
+    ['MINE', 'Мои'],
   ]
 
   return (
@@ -48,9 +54,9 @@ export function BikeList({ overview, outdated, filter, onFilter, onReload, onOpe
 
       <div className="filters">
         <div className="tabs" role="group" aria-label="Решение">
-          {tabs.map(([outcome, name]) => (
-            <button key={outcome} aria-pressed={filter.outcome === outcome} onClick={() => onFilter({ ...filter, outcome })}>
-              {name} <span className="count">{count(outcome)}</span>
+          {tabs.map(([tab, name]) => (
+            <button key={tab} aria-pressed={filter.tab === tab} onClick={() => onFilter({ ...filter, tab })}>
+              {name} <span className="count">{count(tab)}</span>
             </button>
           ))}
         </div>
@@ -70,13 +76,21 @@ export function BikeList({ overview, outdated, filter, onFilter, onReload, onOpe
         </select>
       </div>
 
-      {shown.length === 0 && <p className="message">Ничего не найдено.</p>}
+      {shown.length === 0 && (
+        <p className="message">
+          {filter.tab === 'MINE' && !filter.text ? 'Здесь появятся велосипеды с вашей отметкой или заметкой.' : 'Ничего не найдено.'}
+        </p>
+      )}
       <ul className="grid">
         {shown.map((b) => (
-          <li key={b.id}>
-            <a className="tile" href={`#/bike/${b.id}`} onClick={onOpen}>
-              <Tile bike={b} />
+          <li key={b.id} className="tile">
+            <a className="tile-link" href={`#/bike/${b.id}`} onClick={onOpen}>
+              <Tile bike={b} note={marks[b.id]?.note} />
             </a>
+            <div className="tile-actions">
+              <MarkSelect id={b.id} mine={marks[b.id]} onSaved={onSaved} />
+              <CompareBox id={b.id} title={b.title} chosen={chosen} onChoose={onChoose} />
+            </div>
           </li>
         ))}
       </ul>
@@ -84,7 +98,31 @@ export function BikeList({ overview, outdated, filter, onFilter, onReload, onOpe
   )
 }
 
-function Tile({ bike: b }: { bike: Bike }) {
+interface CompareBoxProps {
+  id: number
+  title: string
+  chosen: number[]
+  onChoose: (id: number) => void
+}
+
+export function CompareBox({ id, title, chosen, onChoose }: CompareBoxProps) {
+  const checked = chosen.includes(id)
+  const full = !checked && chosen.length >= MAX_COMPARED
+  return (
+    <label className={full ? 'compare-box muted' : 'compare-box'} title={full ? `Не больше ${MAX_COMPARED} велосипедов` : undefined}>
+      <input
+        type="checkbox"
+        aria-label={`Сравнить: ${title}`}
+        checked={checked}
+        disabled={full}
+        onChange={() => onChoose(id)}
+      />
+      Сравнить
+    </label>
+  )
+}
+
+function Tile({ bike: b, note }: { bike: Bike; note: string | null | undefined }) {
   return (
     <>
       <Photo url={b.imageUrl} title={b.title} />
@@ -102,6 +140,7 @@ function Tile({ bike: b }: { bike: Bike }) {
           </dl>
         )}
         {b.unclear.length > 0 && <p className="unclear">Уточнить: {b.unclear.join('; ')}</p>}
+        {note && <p className="own-note">Заметка: {note}</p>}
         <p className="muted small">{[b.city, foundAgo(b.firstSeen)].filter(Boolean).join(' · ')}</p>
       </div>
     </>
@@ -117,12 +156,17 @@ function Fact({ name, value }: { name: string; value: string | null }) {
   )
 }
 
+const OUTCOMES: Record<Bike['outcome'], [string, string]> = {
+  SEND: ['fits', '✓ Подходит'],
+  REVIEW: ['review', '? Нужно уточнить'],
+  DROP: ['gone', '✕ Больше не подходит'],
+}
+
 export function Badges({ bike: b }: { bike: Bike }) {
   return (
     <p className="badges">
-      <span className={b.outcome === 'SEND' ? 'badge fits' : 'badge review'}>
-        {b.outcome === 'SEND' ? '✓ Подходит' : '? Нужно уточнить'}
-      </span>
+      {b.removed && <span className="badge gone">Снят с продажи</span>}
+      {!b.removed && <span className={`badge ${OUTCOMES[b.outcome][0]}`}>{OUTCOMES[b.outcome][1]}</span>}
       {b.score !== null && <span className="badge">Оценка {b.score}</span>}
       {b.maybeGone && <span className="badge gone">Возможно, продан</span>}
     </p>

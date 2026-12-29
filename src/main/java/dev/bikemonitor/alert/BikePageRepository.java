@@ -13,8 +13,8 @@ import java.util.Map;
 @Repository
 public class BikePageRepository {
 
-    /** imageUrl may be null. */
-    public record Extra(String imageUrl, OffsetDateTime lastSeen) {
+    /** imageUrl may be null. removed: the ad's own page said that it is gone. */
+    public record Extra(String imageUrl, OffsetDateTime lastSeen, boolean removed) {
     }
 
     public record PricePoint(BigDecimal price, OffsetDateTime since) {
@@ -29,10 +29,10 @@ public class BikePageRepository {
     public Map<Long, Extra> extras(List<Long> listingIds) {
         Map<Long, Extra> extras = new HashMap<>();
         if (!listingIds.isEmpty()) {
-            jdbc.sql("SELECT id, image_url, last_seen FROM listing WHERE id IN (:ids)").param("ids", listingIds)
+            jdbc.sql("SELECT id, image_url, last_seen, status FROM listing WHERE id IN (:ids)").param("ids", listingIds)
                     .query(rs -> {
                         extras.put(rs.getLong("id"), new Extra(rs.getString("image_url"),
-                                rs.getObject("last_seen", OffsetDateTime.class)));
+                                rs.getObject("last_seen", OffsetDateTime.class), !rs.getString("status").equals("active")));
                     });
         }
         return extras;

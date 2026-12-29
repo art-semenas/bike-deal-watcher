@@ -70,7 +70,8 @@ Spring scheduling is enabled by `BikeMonitorApplication`. Liquibase applies the 
 | `AlertMessage` | Package-private Telegram HTML formatter. `format(candidate, decision, riderHeightCm)` renders the verdict, link, price/drop, city, equipment (`EquipmentNote`), size, mentioned damage, and for unclear listings what is missing plus a question for the seller. |
 | `RulesUpdateService`, `RulesUpdateMessage` | Repeat the bikes whose answer changed after a change of rules or settings, see "Repeat after a change of rules". |
 | `BuyerNotes` | Joins the unclear facts, the things to check and the question for the seller, for Telegram and the web page. |
-| `BikePageService`, `BikePageRepository` | Prepare the data of the web page, see "Web page". |
+| `BikePageService`, `BikePageRepository`, `BikeFacts` | Prepare the data of the web page, see "Web page". `BikeFacts` puts year, mileage, weight and similar facts into words for the comparison. |
+| `BikeMarkRepository` | The owner's marks and notes (table `bike_mark`). The rules and alerts do not use them. |
 | `ReviewNotes` | Turns unclear checks into notes for the buyer (Russian) and questions for the seller (Lithuanian). |
 | `ViewingNotes` | The "Проверить" section: missing year, mileage or documents, signs of age and wear, changed parts, price history, with questions for the seller. It never changes the verdict. The facts are read from the ad by `eval.attribute.UsageFacts`. |
 
@@ -181,8 +182,10 @@ Runtime configuration is in [application.properties](src/main/resources/applicat
 
 - http://localhost:8090 while the app runs. It has no login and is open only to this computer (`server.address`; in Docker, the `127.0.0.1:` in `docker-compose.yml`). The port is `server.port`. If another program uses that port, the app does not start.
 - The list shows active ads that match or are unclear, with filters, search and sorting. A bike's page has the checks, the score with all reasons, the price comparison and history, what to check, the question for the seller and the ad text.
-- `BikePageService` evaluates the ads with the same rules, score and texts as Telegram and keeps the result for a minute. It only reads. "Возможно, продан" means that the last full sweep did not see the ad and its page was not checked yet.
-- `GET /api/bikes` returns the list and `GET /api/bikes/{id}` one bike (404 when it is not in the list any more).
+- `BikePageService` evaluates the ads with the same rules, score and texts as Telegram and keeps the result for a minute; marks are always read anew. "Возможно, продан" means that the last full sweep did not see the ad and its page was not checked yet.
+- Marks and notes: each bike can have one mark (`INTERESTING`, `CONTACTED`, `VIEWED`, `REJECTED`) and a note, which saves itself. "Мои" lists them all. A marked bike stays there after it is sold or stops fitting; one marked "Не подходит" leaves "Подходит" and "Нужно уточнить".
+- Comparison: 2–4 bikes side by side at `#/compare/1,2`. The address can be saved as a bookmark.
+- `GET /api/bikes` returns the list with the marks and `GET /api/bikes/{id}` one bike (404 when it is not in the list any more). `PUT /api/bikes/{id}/mark` and `/note` save one of them. They accept only JSON, so that a page of another site cannot write here.
 - Photos are loaded by the browser from the server of the site, one per ad, only when they come into view. They are not stored, so they can disappear with the ad.
 - The page is React with TypeScript, built by Vite, without other libraries. The app serves the files from `frontend/dist`; the Docker image builds them itself.
 

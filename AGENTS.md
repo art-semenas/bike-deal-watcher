@@ -82,7 +82,7 @@ Under `src/main/java/dev/bikemonitor/`:
 - `crawl`: sweeps, ad details, checking whether missing ads are gone. `skelbiu`: site client and page parsers.
 - `listing`: storage and price history.
 - `eval`: `attribute` reads facts from the text, `component` holds brand, groupset, size and factory brake tables, `prefilter` holds the buyer rules (`PreFilter`, `SizeRule`, `FactoryBrakes`, `Handlebar`, `OtherModels`, `SeveralBikes`), `price` compares with similar bikes, `score` gives 0–100 points.
-- `web`: read-only JSON for the page (`/api/bikes`). `alert/BikePageService` prepares it with the same rules and texts as Telegram.
+- `web`: JSON for the page (`/api/bikes`). Only the owner's marks and notes can be written (`alert/BikeMarkRepository`, table `bike_mark`). `alert/BikePageService` prepares it with the same rules and texts as Telegram.
 - `alert`: `AlertRules` decides, `RulesUpdateService` repeats bikes whose answer changed with the rules, `AlertMessage` formats, `ReviewNotes` asks about unclear facts, `ViewingNotes` builds the "Проверить" section. `telegram`: sends.
 
 ## Rules that are easy to break
@@ -101,8 +101,10 @@ Under `src/main/java/dev/bikemonitor/`:
 - A broken part makes an ad unclear; only "the bike does not work" rejects it.
 - Read ads literally: sellers mention other bikes, replaced parts and tyre mileage in descriptions. "Mechaninės" and "mechaninis" are about the gears, "mechaniniai" about the brakes. GRX is the name of gears and of brakes: it means hydraulic only when it is said of the brakes. "Rėmas" in a title usually describes a whole bike, "domina keitimas" is a seller who offers a swap.
 - The web page has no login: keep `server.address=127.0.0.1` and the `127.0.0.1:` in `docker-compose.yml`. Do not add anything there that shows secrets.
-- `Bike`, `Card` and `Overview` in `BikePageService` have a copy in `frontend/src/api.ts`: change both.
-- Database changes: add the next `changes/NNN-name.sql` (next free: `014`) and list it in `db.changelog-master.yaml`. Never edit one that has run.
+- `Bike`, `Card` and `Overview` in `BikePageService` and `BikeMark` have a copy in `frontend/src/api.ts`: change both.
+- The notes in `bike_mark` are the owner's private text and can hold a seller's contacts: do not print them. Marks never influence the rules or alerts.
+- Page tests run in jsdom, which misses what real browsers do. After a change of the page, also click through it in a real browser.
+- Database changes: add the next `changes/NNN-name.sql` (next free: `015`) and list it in `db.changelog-master.yaml`. Never edit one that has run.
 
 ## Style
 

@@ -23,7 +23,7 @@
 
 - Java 21, Spring Boot 3.4.1, Maven, PostgreSQL 17 в Docker Compose, Liquibase (liquibase-core), JdbcClient (без JPA), Jsoup 1.18.3, `java.net.http.HttpClient`, Jackson.
 - Пакеты: `dev.bikemonitor` (точка входа), `crawl`, `skelbiu`, `listing`, `telegram`, `alert` и `eval` с подпакетами `text`, `component`, `attribute`, `prefilter` (правила, Phase 2).
-- Веб-страница (`frontend/`, React, TypeScript, Vite): список подходящих и неясных велосипедов и карточка каждого, http://localhost:8090, только на этом компьютере. Данные отдаёт `web/BikeController` через `alert/BikePageService`, только чтение. Фото показываются по ссылке и не сохраняются. Подробности: `PROJECT_OVERVIEW.md`, «Web page».
+- Веб-страница (`frontend/`, React, TypeScript, Vite): список подходящих и неясных велосипедов, карточка каждого, свои отметки и заметки, сравнение 2–4 велосипедов, http://localhost:8090, только на этом компьютере. Данные отдаёт `web/BikeController` через `alert/BikePageService`. Записываются только отметки и заметки (`BikeMarkRepository`, таблица `bike_mark`); на правила и Telegram они не влияют. Фото показываются по ссылке и не сохраняются. Подробности: `PROJECT_OVERVIEW.md`, «Web page».
 - Пользователь работает на Windows в PowerShell. Запуск: `docker compose up -d --build` (приложение и база) или `mvn spring-boot:run` из корня проекта. Одновременно работает только одна копия (`SingleInstance`).
 - Кавычки в PowerShell: `mvn spring-boot:run "-Dspring-boot.run.arguments=--telegram.send-test=true"`.
 - Секреты в файле `.env` в корне проекта (без кавычек, без пробелов вокруг `=`): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. Подключается строкой `spring.config.import=optional:file:.env[.properties]`. `.env` в `.gitignore`, шаблон в `.env.example`.

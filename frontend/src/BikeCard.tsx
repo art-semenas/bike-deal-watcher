@@ -1,12 +1,21 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { loadCard, type Card, type Check } from './api'
-import { Badges, Price } from './BikeList'
+import { loadCard, type Card, type Check, type MyMark } from './api'
+import { Badges, CompareBox, Price } from './BikeList'
 import { day, foundAgo, money } from './bikes'
+import { MarkSelect, NoteField, type OnSaved } from './MyMarkFields'
 import { Photo } from './Photo'
 import { Problem } from './Problem'
 import { useLoad } from './useLoad'
 
-export function BikeCard({ id }: { id: number }) {
+interface Props {
+  id: number
+  latest: (id: number, loaded: MyMark | null) => MyMark | undefined
+  onSaved: OnSaved
+  chosen: number[]
+  onChoose: (id: number) => void
+}
+
+export function BikeCard({ id, latest, onSaved, chosen, onChoose }: Props) {
   const { data, failed, reload } = useLoad(useCallback((signal: AbortSignal) => loadCard(id, signal), [id]))
   return (
     <main className="card-page">
@@ -14,7 +23,15 @@ export function BikeCard({ id }: { id: number }) {
         <a href="#/">← К списку</a>
       </p>
       {data ? (
-        <Content card={data} />
+        <Content card={data}>
+          <Section title="Мои пометки">
+            <div className="own">
+              <MarkSelect id={id} mine={latest(id, data.mark)} onSaved={onSaved} />
+              <CompareBox id={id} title={data.bike.title} chosen={chosen} onChoose={onChoose} />
+            </div>
+            <NoteField id={id} mine={latest(id, data.mark)} onSaved={onSaved} />
+          </Section>
+        </Content>
       ) : failed ? (
         <Problem onRetry={reload} />
       ) : data === null ? (
@@ -26,7 +43,7 @@ export function BikeCard({ id }: { id: number }) {
   )
 }
 
-function Content({ card }: { card: Card }) {
+function Content({ card, children }: { card: Card; children: ReactNode }) {
   const { bike: b } = card
   const details = Object.entries(card.details)
   return (
@@ -50,6 +67,8 @@ function Content({ card }: { card: Card }) {
           </p>
         </div>
       </section>
+
+      {children}
 
       <div className="columns">
         <Section title="Почему такое решение">

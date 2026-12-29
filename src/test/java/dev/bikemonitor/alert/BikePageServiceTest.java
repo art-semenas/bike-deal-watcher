@@ -1,6 +1,8 @@
 package dev.bikemonitor.alert;
 
 import dev.bikemonitor.alert.AlertRules.Outcome;
+import dev.bikemonitor.alert.BikeMarkRepository.BikeMark;
+import dev.bikemonitor.alert.BikeMarkRepository.Mark;
 import dev.bikemonitor.crawl.CrawlProperties;
 import dev.bikemonitor.eval.prefilter.BuyerProperties;
 import dev.bikemonitor.eval.prefilter.CheckStatus;
@@ -18,6 +20,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,6 +44,7 @@ class BikePageServiceTest {
 
     private final AlertRepository repository = mock(AlertRepository.class);
     private final BikePageRepository pages = mock(BikePageRepository.class);
+    private final BikeMarkRepository marks = mock(BikeMarkRepository.class);
     private final BikePageService service = service();
 
     private BikePageService service() {
@@ -51,7 +55,7 @@ class BikePageServiceTest {
         BuyerProperties buyer = new BuyerProperties(180, 3, new BigDecimal("300"), new BigDecimal("600"),
                 new BigDecimal("800"), MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT, MechanicalDiscPolicy.REVIEW, List.of(GRAVEL));
         PreFilter preFilter = new PreFilter(buyer.toProfile());
-        return new BikePageService(repository, pages, new AlertRules(tp, cp, preFilter), tp, cp, buyer,
+        return new BikePageService(repository, pages, marks, new AlertRules(tp, cp, preFilter), tp, cp, buyer,
                 new MarketPrices(mock(EvalRepository.class), preFilter, buyer), new Scorer(new ScoreProperties(25, 20, 20, 15, 10, 5)));
     }
 
@@ -94,9 +98,9 @@ class BikePageServiceTest {
     @Test
     void showsOnlyRealPhotos() {
         onSale(bike(1, "A gravel", "700", GREAT), bike(2, "B gravel", "700", GREAT), bike(3, "C gravel", "700", GREAT));
-        when(pages.extras(any())).thenReturn(Map.of(1L, new BikePageRepository.Extra(PHOTO, NOW),
-                2L, new BikePageRepository.Extra("https://static.skelbiu.lt/static/images/no-photo-new.svg", NOW),
-                3L, new BikePageRepository.Extra("javascript:alert(1)", NOW)));
+        when(pages.extras(any())).thenReturn(Map.of(1L, new BikePageRepository.Extra(PHOTO, NOW, false),
+                2L, new BikePageRepository.Extra("https://static.skelbiu.lt/static/images/no-photo-new.svg", NOW, false),
+                3L, new BikePageRepository.Extra("javascript:alert(1)", NOW, false)));
 
         for (BikePageService.Bike b : service.overview(NOW).bikes()) {
             assertEquals(b.id() == 1 ? PHOTO : null, b.imageUrl());
@@ -132,6 +136,56 @@ class BikePageServiceTest {
         assertNull(card.bike().brakes());
         assertNull(card.bike().score());
         assertFalse(card.checks().isEmpty());
+    }
+
+    @Test
+    void factsForComparingAreOnlyThoseTheAdTells() {
+        onSale(bike(1, "Kona gravel", "700", POOR), bike(2, "Cube Nuroad", "700", FITS));
+
+        assertEquals(Map.of("Год", "2017", "Пробег", "9000 км", "Состояние", "б/у", "Вес", "13 кг", "Вилка", "сталь",
+                "Колёса", "700C"), known(1));
+        assertEquals(Map.of("Состояние", "б/у", "Колёса", "700C"), known(2));
+        assertEquals(List.of("Год", "Пробег", "Состояние"), service.card(2, NOW).orElseThrow().facts().keySet().stream().limit(3).toList());
+    }
+
+    private Map<String, String> known(long id) {
+        return service.card(id, NOW).orElseThrow().facts().entrySet().stream().filter(f -> f.getValue() != null)
+                .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    @Test
+    void aMarkedBikeStaysAfterItWasSoldOrNoLongerFits() {
+        var sold = bike(1, "Cube Nuroad", "700", GREAT);
+        var expensive = bike(2, "Scott gravel", "950", GREAT);
+        onSale(bike(3, "Trek gravel", "700", GREAT), expensive);
+        BikeMark note = new BikeMark(null, "pardavėjas atsakė", NOW);
+        when(marks.all()).thenReturn(Map.of(1L, new BikeMark(Mark.VIEWED, null, NOW), 2L, note, 3L, new BikeMark(Mark.INTERESTING, null, NOW),
+                4L, new BikeMark(null, null, NOW)));
+        when(repository.byIds(Set.of(1L, 2L))).thenReturn(List.of(sold, expensive));
+        when(pages.extras(any())).thenReturn(Map.of(1L, new BikePageRepository.Extra(PHOTO, NOW, true)));
+
+        Map<Long, BikePageService.Bike> bikes = service.overview(NOW).bikes().stream()
+                .collect(java.util.stream.Collectors.toMap(BikePageService.Bike::id, b -> b));
+
+        assertEquals(Set.of(1L, 2L, 3L), bikes.keySet());
+        assertTrue(bikes.get(1L).removed());
+        assertFalse(bikes.get(1L).maybeGone());
+        assertEquals(Outcome.DROP, bikes.get(2L).outcome());
+        assertFalse(bikes.get(3L).removed());
+        BikePageService.Card card = service.card(2, NOW).orElseThrow();
+        assertEquals(note, card.mark());
+        assertTrue(card.checks().contains(new BikePageService.Check("Цена", CheckStatus.FAIL, "выше 800 €")), card.checks().toString());
+    }
+
+    @Test
+    void aNewMarkIsShownAtOnce() {
+        onSale(bike(1, "Cube Nuroad", "700", GREAT));
+        assertNull(service.card(1, NOW).orElseThrow().mark());
+        BikeMark mark = new BikeMark(Mark.CONTACTED, null, NOW);
+        when(marks.all()).thenReturn(Map.of(1L, mark));
+
+        assertEquals(mark, service.card(1, NOW.plusSeconds(1)).orElseThrow().mark());
+        assertEquals(Map.of(1L, mark), service.overview(NOW.plusSeconds(1)).marks());
     }
 
     @Test

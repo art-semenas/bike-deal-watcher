@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -82,13 +83,16 @@ public class AlertRepository {
              ORDER BY l.first_seen DESC, l.id DESC
             """;
 
-    private static final String ACTIVE_SQL = """
+    private static final String ANY_SQL = """
             SELECT l.id, 'active' AS kind, l.url, l.title, l.price, CAST(NULL AS numeric) AS old_price,
                    l.currency, l.city, CAST(l.params AS text) AS params, l.description, CAST(l.details AS text) AS details, l.first_seen,
                    (SELECT max(ph.price) FROM price_history ph WHERE ph.listing_id = l.id) AS highest_price,
                    (SELECT string_agg(lc.category, ',') FROM listing_category lc WHERE lc.listing_id = l.id) AS categories,
                    (l.details_fetched_at IS NOT NULL OR l.details_attempts >= 3) AS details_ready
               FROM listing l
+            """;
+
+    private static final String ACTIVE_SQL = ANY_SQL + """
              WHERE l.status = 'active'
                AND (l.looks_gravel OR EXISTS (SELECT 1 FROM listing_category lc WHERE lc.listing_id = l.id AND lc.category IN (:cats)))
              ORDER BY l.id
@@ -165,6 +169,12 @@ public class AlertRepository {
             return List.of();
         }
         return jdbc.sql(ACTIVE_SQL).param("cats", categories).query(this::map).list();
+    }
+
+    /** Also ads that are not on sale any more. */
+    public List<Candidate> byIds(Collection<Long> ids) {
+        return ids.isEmpty() ? List.of()
+                : jdbc.sql(ANY_SQL + " WHERE l.id IN (:ids) ORDER BY l.id").param("ids", ids).query(this::map).list();
     }
 
     /** True when every category had a complete full sweep since then. */

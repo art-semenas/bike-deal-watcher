@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.bikemonitor.SingleInstance;
 import dev.bikemonitor.alert.AlertRepository;
 import dev.bikemonitor.alert.AlertRules;
+import dev.bikemonitor.alert.BikeMarkRepository;
+import dev.bikemonitor.alert.BikeMarkRepository.Mark;
 import dev.bikemonitor.alert.BikePageRepository;
 import dev.bikemonitor.alert.DecisionRepository;
 import dev.bikemonitor.alert.DecisionService;
@@ -159,6 +161,31 @@ class CrawlDatabaseTest {
         assertEquals(List.of("700.00", "650.00"), pages.prices(id).stream().map(p -> p.price().toPlainString()).toList());
         assertEquals(now.minusHours(3).toEpochSecond(), pages.lastCrawl(List.of(GRAVEL)).toEpochSecond());
         assertTrue(pages.extras(List.of()).isEmpty());
+        assertFalse(extra.removed());
+    }
+
+    @Test
+    void marksAndNotesAreKeptSeparatelyAndStayAfterTheAdIsGone() {
+        save(1, "700", GRAVEL, now);
+        long id = jdbc.sql("SELECT id FROM listing").query(Long.class).single();
+        BikeMarkRepository marks = new BikeMarkRepository(jdbc);
+
+        marks.setMark(id, Mark.CONTACTED, now);
+        marks.setNote(id, "Atsakė: 2021 m.", now);
+        jdbc.sql("UPDATE listing SET status = 'removed'").update();
+
+        BikeMarkRepository.BikeMark saved = marks.all().get(id);
+        assertEquals(Mark.CONTACTED, saved.mark());
+        assertEquals("Atsakė: 2021 m.", saved.note());
+        AlertRepository alerts = new AlertRepository(jdbc, mapper);
+        assertTrue(alerts.active(List.of(GRAVEL)).isEmpty());
+        assertEquals("Bike 1", alerts.byIds(marks.all().keySet()).get(0).title());
+        assertTrue(alerts.byIds(List.of()).isEmpty());
+        assertTrue(new BikePageRepository(jdbc).extras(List.of(id)).get(id).removed());
+
+        assertEquals("Atsakė: 2021 m.", marks.setMark(id, null, now).orElseThrow().note());
+        assertEquals(null, marks.setNote(id, null, now).orElseThrow().note());
+        assertTrue(marks.setMark(id + 1, Mark.VIEWED, now).isEmpty());
     }
 
     // --- categories
