@@ -8,7 +8,7 @@ A personal tool that watches bike ads on Skelbiu.lt (Lithuania), stores them in 
 
 Buyer settings (`buyer.*` in `src/main/resources/application.properties`) change often. Never hard-code the price limit, rider height or brake policy.
 
-Java 21, Spring Boot 3.4.1, Maven, PostgreSQL 17 in Docker, Liquibase, `JdbcClient` (no JPA), Jsoup, JUnit 5, Mockito, Testcontainers. The web page is in `frontend/`: React, TypeScript, Vite, Vitest.
+Java 21, Spring Boot 4.2, Jackson 3 (`tools.jackson`), Maven, PostgreSQL 17 in Docker, Liquibase, `JdbcClient` (no JPA), Jsoup, JUnit 5, Mockito, Testcontainers. The web page is in `frontend/`: React, TypeScript, Vite, Vitest.
 
 ## Start of a session
 

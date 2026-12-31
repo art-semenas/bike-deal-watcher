@@ -7,7 +7,7 @@ import dev.bikemonitor.alert.BikePageService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -32,6 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -101,7 +102,8 @@ class BikeControllerTest {
                 .andExpect(status().isUnsupportedMediaType());
         mvc.perform(options("/api/bikes/7/mark").header("Origin", "https://example.com")
                 .header("Access-Control-Request-Method", "PUT").header("Access-Control-Request-Headers", "content-type"))
-                .andExpect(status().isForbidden());
+                // without this header the browser does not send the change
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
         verifyNoInteractions(marks);
     }
 

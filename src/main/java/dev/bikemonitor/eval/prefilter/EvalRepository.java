@@ -2,9 +2,9 @@ package dev.bikemonitor.eval.prefilter;
 
 import dev.bikemonitor.eval.attribute.ListingInput;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -77,7 +77,7 @@ public class EvalRepository {
         }
         try {
             return mapper.readValue(json, new TypeReference<List<String>>() { });
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return List.of();
         }
     }
@@ -88,7 +88,7 @@ public class EvalRepository {
         }
         try {
             return mapper.readValue(json, new TypeReference<Map<String, String>>() { });
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return Map.of();
         }
     }

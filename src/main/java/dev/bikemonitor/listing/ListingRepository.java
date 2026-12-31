@@ -1,7 +1,7 @@
 package dev.bikemonitor.listing;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import dev.bikemonitor.eval.prefilter.GravelBikes;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -173,7 +173,7 @@ public class ListingRepository {
         String json;
         try {
             json = mapper.writeValueAsString(d.details());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
         jdbc.sql("""
@@ -233,7 +233,7 @@ public class ListingRepository {
     private String toJson(Listing l) {
         try {
             return mapper.writeValueAsString(l.params());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }

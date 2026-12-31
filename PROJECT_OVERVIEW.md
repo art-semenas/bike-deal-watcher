@@ -2,7 +2,7 @@
 
 ## 1. What the project does
 
-Bike Monitor is a Java 21 / Spring Boot application that watches bicycle listings on Skelbiu.lt, stores listing and price history in PostgreSQL, optionally fetches listing details, and can send new-listing and price-drop alerts through Telegram.
+Bike Monitor is a Java 21 / Spring Boot 4 application that watches bicycle listings on Skelbiu.lt, stores listing and price history in PostgreSQL, optionally fetches listing details, and can send new-listing and price-drop alerts through Telegram.
 
 The runtime flow is:
 
