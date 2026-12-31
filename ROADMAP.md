@@ -1,7 +1,7 @@
 # Roadmap
 
 What to build next, in order. If another document gives a different order, this one wins.
-Last reviewed: 2026-12-28.
+Last reviewed: 2026-12-31.
 
 ## How to use it
 
@@ -24,8 +24,9 @@ Last reviewed: 2026-12-28.
 | 7 | R8 | Run the app in Docker | Starts with the database, no terminal needed | S | done |
 | 8 | R6 | Find gravel bikes filed under other categories | A few suitable ads are never evaluated | M | done |
 | 9 | R10 | Web page with the bikes on sale | Comparing dozens of bikes in Telegram is hard | L | steps 1 and 2 of 3 done, needs you |
+| 10 | R11 | MCP server: ask an AI assistant about the bikes | Comparing and judging bikes in a conversation | M | step 1 of 2 done, needs you |
 
-R1–R8 and the first two steps of R10 are done. R9 (AI extraction) was moved to "Later" on 2026-12-23. Choose the next item from there.
+R1–R8, the first two steps of R10 and the first step of R11 are done. R9 (AI extraction) was moved to "Later" on 2026-12-23. Choose the next item from there.
 
 Size: S = one small change, M = several classes with tests, L = should be split into steps first.
 
@@ -66,6 +67,11 @@ Size: S = one small change, M = several classes with tests, L = should be split 
 - Marks do not change Telegram. Possible next: leave bikes marked "не подходит" out of the daily list and price drops.
 - Photos are shown by their link and not stored. **Default:** later keep only the photos of bikes you marked. All photos of an ad need page source from you.
 
+### R11. MCP server
+- Step 1, done: Claude Code can search, explain and compare the bikes and look at similar prices. It only reads; ad texts and marks go to the AI, your notes do not. Spring Boot was raised to 4.2 for it. Details: `PROJECT_OVERVIEW.md`, "MCP server".
+- Step 2: an own MCP client (agent) for the course. **Needs you:** a model to use. A paid API key or sending ad texts to another service needs your approval.
+- Possible later: set marks from the conversation, with your confirmation each time.
+
 ## Rule choices waiting for you
 
 These do not block anything. Until you decide, the current behaviour stays.
@@ -80,7 +86,6 @@ These do not block anything. Until you decide, the current behaviour stays.
 - Check configuration values at startup.
 - Photo in the Telegram message.
 - Detect the same bike posted again under a new ad.
-- MCP server and agent (learning project). Move it up if the course needs it.
 - **R9. AI extraction** for ads the rules cannot read.
   - Why it waits: on 2026-12-23 all 54 unclear ads were read by hand. Only 13 had the answer in the text. The rules now read 8 of them, and the other 5 are ads for several bikes. In the rest the seller does not say it or the size is borderline, so AI would not help.
   - Return to it if "Нужно уточнить" messages often ask about facts that are in the text.

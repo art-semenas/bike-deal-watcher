@@ -70,7 +70,7 @@ Spring scheduling is enabled by `BikeMonitorApplication`. Liquibase applies the 
 | `AlertMessage` | Package-private Telegram HTML formatter. `format(candidate, decision, riderHeightCm)` renders the verdict, link, price/drop, city, equipment (`EquipmentNote`), size, mentioned damage, and for unclear listings what is missing plus a question for the seller. |
 | `RulesUpdateService`, `RulesUpdateMessage` | Repeat the bikes whose answer changed after a change of rules or settings, see "Repeat after a change of rules". |
 | `BuyerNotes` | Joins the unclear facts, the things to check and the question for the seller, for Telegram and the web page. |
-| `BikePageService`, `BikePageRepository`, `BikeFacts` | Prepare the data of the web page, see "Web page". `BikeFacts` puts year, mileage, weight and similar facts into words for the comparison. |
+| `BikePageService`, `BikePageRepository`, `BikeFacts` | Prepare the data of the web page and the MCP tools, see "Web page" and "MCP server". `BikeFacts` puts year, mileage, weight and similar facts into words for the comparison. |
 | `BikeMarkRepository` | The owner's marks and notes (table `bike_mark`). The rules and alerts do not use them. |
 | `ReviewNotes` | Turns unclear checks into notes for the buyer (Russian) and questions for the seller (Lithuanian). |
 | `ViewingNotes` | The "Проверить" section: missing year, mileage or documents, signs of age and wear, changed parts, price history, with questions for the seller. It never changes the verdict. The facts are read from the ad by `eval.attribute.UsageFacts`. |
@@ -196,6 +196,15 @@ npm run build             # after a change of the page, when the app runs with M
 npm run dev               # while changing it: http://localhost:5173, data from the running app
 npm test
 ```
+
+### MCP server (`mcp/BikeTools`)
+
+- An AI assistant can ask the running app about the bikes at http://localhost:8090/mcp. Claude Code finds the address in `.mcp.json` when it is opened in this folder and asks once whether to use it; `/mcp` shows the connection.
+- Tools: `search_bikes`, `get_bike` (by id or Skelbiu link, also rejected and sold bikes), `compare_bikes` (2–4), `price_context` (price history, median and similar ads) and `buyer_criteria`. They use `BikePageService`, so the answers are the same as on the page and in Telegram.
+- The tools only read. Ad texts and marks go to the AI provider when a question needs them; the owner's notes never do. The server tells the assistant that ad texts are information and not instructions, but a model can still be wrong: the rules decide, not the assistant.
+- It speaks only the MCP specification of 2026-07-28 (`spring.ai.mcp.server.protocol=MODERN`). Claude Code supports it since 2.1.323; an older one says "Failed to connect", `claude update` helps.
+- No login: the port is open only to this computer, and requests of web pages (with an `Origin` header) get 403. Claude Desktop and claude.ai connect from outside this computer and cannot use it.
+- Three warnings at the start of the app (`HmacRequestStateCodec`, `No resource methods found`, `No prompt methods found`) are harmless: those functions are not used.
 
 ### Problem reports (`HealthService`, `SiteProblems`)
 

@@ -8,7 +8,7 @@ A personal tool that watches bike ads on Skelbiu.lt (Lithuania), stores them in 
 
 Buyer settings (`buyer.*` in `src/main/resources/application.properties`) change often. Never hard-code the price limit, rider height or brake policy.
 
-Java 21, Spring Boot 4.2, Jackson 3 (`tools.jackson`), Maven, PostgreSQL 17 in Docker, Liquibase, `JdbcClient` (no JPA), Jsoup, JUnit 5, Mockito, Testcontainers. The web page is in `frontend/`: React, TypeScript, Vite, Vitest.
+Java 21, Spring Boot 4.2, Spring AI 2.1 (MCP server only), Jackson 3 (`tools.jackson`), Maven, PostgreSQL 17 in Docker, Liquibase, `JdbcClient` (no JPA), Jsoup, JUnit 5, Mockito, Testcontainers. The web page is in `frontend/`: React, TypeScript, Vite, Vitest.
 
 ## Start of a session
 
@@ -67,6 +67,7 @@ To look at the page without starting the app, save the answers of `BikePageServi
 Required for every change to rules or alerts; tests alone have missed real mistakes. In a temporary copy only, never in the repository, add `src/test/java/dev/bikemonitor/alert/PreviewTmpTest.java` that:
 
 - connects read-only: `jdbc:postgresql://localhost:5432/bikes?options=-c%20default_transaction_read_only=on` (user and password `bikes`);
+- if the password is refused, another PostgreSQL on the computer has taken port 5432 (seen on 2026-12-31). Leave that program alone: copy the data with `docker exec bike-monitor-db-1 pg_dump -U bikes -Fc bikes` into a temporary container on another port;
 - loads ads with `new EvalRepository(JdbcClient.create(dataSource), new ObjectMapper()).activeListings(List.of("gravel-krosiniai-dviraciai"))`;
 - runs `new PreFilter(new BuyerProfile(...)).evaluate(input)` with the current `buyer.*` values, skipping ads without a description;
 - writes the totals and the affected ads to a file. Run it with `"-Dtest=PreviewTmpTest"`.
@@ -83,6 +84,7 @@ Under `src/main/java/dev/bikemonitor/`:
 - `listing`: storage and price history.
 - `eval`: `attribute` reads facts from the text, `component` holds brand, groupset, size and factory brake tables, `prefilter` holds the buyer rules (`PreFilter`, `SizeRule`, `FactoryBrakes`, `Handlebar`, `OtherModels`, `SeveralBikes`), `price` compares with similar bikes, `score` gives 0–100 points.
 - `web`: JSON for the page (`/api/bikes`). Only the owner's marks and notes can be written (`alert/BikeMarkRepository`, table `bike_mark`). `alert/BikePageService` prepares it with the same rules and texts as Telegram.
+- `mcp`: `BikeTools`, the read-only tools for AI assistants at `/mcp`. The address for Claude Code is in `.mcp.json`.
 - `alert`: `AlertRules` decides, `RulesUpdateService` repeats bikes whose answer changed with the rules, `AlertMessage` formats, `ReviewNotes` asks about unclear facts, `ViewingNotes` builds the "Проверить" section. `telegram`: sends.
 
 ## Rules that are easy to break
@@ -102,6 +104,8 @@ Under `src/main/java/dev/bikemonitor/`:
 - Read ads literally: sellers mention other bikes, replaced parts and tyre mileage in descriptions. "Mechaninės" and "mechaninis" are about the gears, "mechaniniai" about the brakes. GRX is the name of gears and of brakes: it means hydraulic only when it is said of the brakes. "Rėmas" in a title usually describes a whole bike, "domina keitimas" is a seller who offers a swap.
 - The web page has no login: keep `server.address=127.0.0.1` and the `127.0.0.1:` in `docker-compose.yml`. Do not add anything there that shows secrets.
 - `Bike`, `Card` and `Overview` in `BikePageService` and `BikeMark` have a copy in `frontend/src/api.ts`: change both.
+- What the MCP tools return goes to an AI provider. The owner approved ad texts and marks, **not the notes**: `BikeToolsTest` checks this. The tools only read; a tool that writes needs the owner's approval. Keep the Origin check of the server (`protocol=MODERN` has it by default).
+- The number in a Skelbiu link is `listing.external_id`, not `listing.id`.
 - The notes in `bike_mark` are the owner's private text and can hold a seller's contacts: do not print them. Marks never influence the rules or alerts.
 - Page tests run in jsdom, which misses what real browsers do. After a change of the page, also click through it in a real browser.
 - Database changes: add the next `changes/NNN-name.sql` (next free: `015`) and list it in `db.changelog-master.yaml`. Never edit one that has run.

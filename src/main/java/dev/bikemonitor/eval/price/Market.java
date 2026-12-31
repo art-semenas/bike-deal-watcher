@@ -46,6 +46,10 @@ public final class Market {
             "(?<![a-z0-9])(?:carbon\\w*|karbon\\w*|cf|c:?6[28]x?)(?![a-z0-9])(?!\\s*(?:sak|fork))");
     private static final Pattern ALUMINIUM = Pattern.compile("(?<![a-z0-9])(?:al|alu|alr|aliumin\\w*)(?![a-z0-9])");
 
+    /** ids: the similar bikes, newest first, sold ones included. */
+    public record Similar(PriceComparison comparison, List<Long> ids) {
+    }
+
     private record Bike(long id, String title, String description, BigDecimal price, String model, Integer level,
                         Material material, boolean brandNew) {
 
@@ -77,6 +81,11 @@ public final class Market {
 
     /** Empty when the bike cannot be compared or there are fewer than MIN_BIKES similar ones. */
     public Optional<PriceComparison> compare(ListingInput in, PreFilterResult r) {
+        return similar(in, r).map(Similar::comparison);
+    }
+
+    /** Empty in the same cases as compare. */
+    public Optional<Similar> similar(ListingInput in, PreFilterResult r) {
         if (!isComparable(in, r)) {
             return Optional.empty();
         }
@@ -85,7 +94,7 @@ public final class Market {
             return Optional.empty();
         }
         if (bike.model != null) {
-            Optional<PriceComparison> sameModel = compare(bike, bike.model, null, b -> bike.model.equals(b.model)
+            Optional<Similar> sameModel = similar(bike, bike.model, null, b -> bike.model.equals(b.model)
                     // the cheapest and the best version of a model are different bikes
                     && (bike.level == null || b.level == null || Math.abs(bike.level - b.level) <= 1));
             if (sameModel.isPresent()) {
@@ -93,15 +102,16 @@ public final class Market {
             }
         }
         return bike.level == null ? Optional.empty()
-                : compare(bike, null, bike.level, b -> bike.level.equals(b.level));
+                : similar(bike, null, bike.level, b -> bike.level.equals(b.level));
     }
 
-    private Optional<PriceComparison> compare(Bike bike, String model, Integer level, Predicate<Bike> similar) {
-        List<BigDecimal> prices = bikes.stream()
+    private Optional<Similar> similar(Bike bike, String model, Integer level, Predicate<Bike> similar) {
+        List<Bike> group = bikes.stream()
                 .filter(b -> b.material == bike.material && b.brandNew == bike.brandNew)
                 .filter(similar)
                 .filter(b -> !b.sameAd(bike))
-                .map(Bike::price).sorted().toList();
+                .toList();
+        List<BigDecimal> prices = group.stream().map(Bike::price).sorted().toList();
         int n = prices.size();
         if (n < MIN_BIKES) {
             return Optional.empty();
@@ -110,7 +120,8 @@ public final class Market {
                 .divide(BigDecimal.valueOf(2), 0, RoundingMode.HALF_UP);
         int difference = bike.price.subtract(median).multiply(BigDecimal.valueOf(100))
                 .divide(median, 0, RoundingMode.HALF_UP).intValue();
-        return Optional.of(new PriceComparison(model, level, bike.material, n, median, difference));
+        return Optional.of(new Similar(new PriceComparison(model, level, bike.material, n, median, difference),
+                group.stream().map(Bike::id).toList()));
     }
 
     private static boolean isComparable(ListingInput in, PreFilterResult r) {

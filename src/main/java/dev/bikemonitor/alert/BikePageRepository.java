@@ -8,8 +8,9 @@ import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
-/** What the web page shows and alerts do not need. Read-only. */
+/** What the web page and the MCP tools show and alerts do not need. Read-only. */
 @Repository
 public class BikePageRepository {
 
@@ -36,6 +37,11 @@ public class BikePageRepository {
                     });
         }
         return extras;
+    }
+
+    /** The number of an ad on the site is not its id here. */
+    public Optional<Long> idOfAd(long siteNumber) {
+        return jdbc.sql("SELECT id FROM listing WHERE external_id = :n").param("n", siteNumber).query(Long.class).optional();
     }
 
     /** Oldest first. */

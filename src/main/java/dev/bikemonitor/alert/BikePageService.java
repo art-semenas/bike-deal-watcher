@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 
 /**
  * The bikes on sale that fit or are unclear, for the web page, and the bikes the owner marked, whatever became of them.
+ * The MCP tools can also ask for any other bike.
  * It uses the same rules, score and texts as Telegram, so both always say the same. It changes nothing.
  */
 @Service
@@ -34,6 +35,8 @@ public class BikePageService {
 
     /** Evaluating all ads takes a second or two, and they change only when the site is read. */
     static final Duration KEEP = Duration.ofMinutes(1);
+
+    static final int MAX_SIMILAR = 20;
 
     /**
      * outcome: SEND fits, REVIEW is unclear, DROP does not fit. removed: the ad is gone. Only a marked bike can be DROP or
@@ -65,10 +68,18 @@ public class BikePageService {
                        String question, List<BikePageRepository.PricePoint> prices, BikeMark mark) {
     }
 
+    /** median, model and similar are empty when there are too few similar bikes. count can be larger than the list. */
+    public record PriceContext(Bike bike, List<BikePageRepository.PricePoint> prices, BigDecimal median, int count,
+                               String model, List<SimilarBike> similar) {
+    }
+
+    public record SimilarBike(long id, String url, String title, BigDecimal price, boolean removed, OffsetDateTime firstSeen) {
+    }
+
     private record Entry(AlertRepository.Candidate candidate, AlertRules.Decision decision, Score score, BuyerNotes notes, Bike bike) {
     }
 
-    private record Snapshot(OffsetDateTime at, List<Entry> entries) {
+    private record Snapshot(OffsetDateTime at, Market market, List<Entry> entries) {
     }
 
     private final AlertRepository listings;
@@ -98,12 +109,49 @@ public class BikePageService {
     /** Matches first, then unclear bikes, the best ones first in both groups. */
     public Overview overview(OffsetDateTime now) {
         return new Overview(pages.lastCrawl(props.categories()), buyer.maxPriceEur(), buyer.riderHeightCm(),
-                entries(now).stream().map(Entry::bike).toList(), marks.all());
+                snapshot(now).entries().stream().map(Entry::bike).toList(), marks.all());
     }
 
     /** Empty when the bike is not on sale any more or no longer fits, unless the owner marked it. */
     public Optional<Card> card(long id, OffsetDateTime now) {
-        return entries(now).stream().filter(e -> e.bike().id() == id).findFirst().map(this::card);
+        return shown(id, snapshot(now)).map(this::card);
+    }
+
+    /** Also a bike that does not fit or is sold. Empty when there is no such bike or its page was not read yet. */
+    public Optional<Card> anyCard(long id, OffsetDateTime now) {
+        return any(id, snapshot(now), now).map(this::card);
+    }
+
+    /** What similar bikes cost, the newest ads first. Empty in the same cases as anyCard. */
+    public Optional<PriceContext> prices(long id, OffsetDateTime now) {
+        Snapshot s = snapshot(now);
+        return any(id, s, now).map(e -> {
+            Market.Similar found = s.market().similar(rules.toInput(e.candidate()), e.decision().result()).orElse(null);
+            List<BikePageRepository.PricePoint> history = pages.prices(id);
+            if (found == null) {
+                return new PriceContext(e.bike(), history, null, 0, null, List.of());
+            }
+            List<Long> ids = found.ids().stream().limit(MAX_SIMILAR).toList();
+            Map<Long, BikePageRepository.Extra> extras = pages.extras(ids);
+            List<SimilarBike> similar = listings.byIds(ids).stream()
+                    .map(c -> new SimilarBike(c.id(), c.url(), c.title(), c.price(),
+                            extras.containsKey(c.id()) && extras.get(c.id()).removed(), c.firstSeen()))
+                    .sorted(Comparator.comparing(SimilarBike::firstSeen).reversed()).toList();
+            PriceComparison p = found.comparison();
+            return new PriceContext(e.bike(), history, p.median(), p.count(), p.model(), similar);
+        });
+    }
+
+    private static Optional<Entry> shown(long id, Snapshot s) {
+        return s.entries().stream().filter(e -> e.bike().id() == id).findFirst();
+    }
+
+    private Optional<Entry> any(long id, Snapshot s, OffsetDateTime now) {
+        return shown(id, s).or(() -> listings.byIds(List.of(id)).stream().findFirst().flatMap(c -> {
+            AlertRules.Decision d = rules.decide(c);
+            return d.outcome() == AlertRules.Outcome.WAIT ? Optional.empty()
+                    : Optional.of(entries(List.of(c), List.of(d), s.market(), now).getFirst());
+        }));
     }
 
     private Card card(Entry e) {
@@ -118,14 +166,14 @@ public class BikePageService {
                 e.notes().question(), pages.prices(e.bike().id()), marks.all().get(e.bike().id()));
     }
 
-    private synchronized List<Entry> entries(OffsetDateTime now) {
+    private synchronized Snapshot snapshot(OffsetDateTime now) {
         if (snapshot == null || now.isAfter(snapshot.at().plus(KEEP))) {
-            snapshot = new Snapshot(now, evaluate(now));
+            snapshot = evaluate(now);
         }
-        return snapshot.entries();
+        return snapshot;
     }
 
-    private List<Entry> evaluate(OffsetDateTime now) {
+    private Snapshot evaluate(OffsetDateTime now) {
         List<AlertRepository.Candidate> chosen = new ArrayList<>();
         List<AlertRules.Decision> decisions = new ArrayList<>();
         for (AlertRepository.Candidate c : listings.active(props.categories())) {
@@ -146,10 +194,12 @@ public class BikePageService {
                 decisions.add(d);
             }
         }
-        if (chosen.isEmpty()) {
-            return List.of();
-        }
         Market market = marketPrices.load();
+        return new Snapshot(now, market, entries(chosen, decisions, market, now));
+    }
+
+    private List<Entry> entries(List<AlertRepository.Candidate> chosen, List<AlertRules.Decision> decisions, Market market,
+                                OffsetDateTime now) {
         Map<Long, BikePageRepository.Extra> extras = pages.extras(chosen.stream().map(AlertRepository.Candidate::id).toList());
         Set<Long> seen = listings.stillForSale(props.categories(), now.minus(crawl.goneRecheck())).stream()
                 .map(AlertRepository.Candidate::id).collect(Collectors.toSet());

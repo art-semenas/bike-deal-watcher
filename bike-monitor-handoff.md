@@ -21,7 +21,7 @@
 
 ## 2. Технологии и среда
 
-- Java 21, Spring Boot 4.2 (с 31.12.2026, до этого 3.4.1), Maven, PostgreSQL 17 в Docker Compose, Liquibase (spring-boot-starter-liquibase), JdbcClient (без JPA), Jsoup 1.18.3, `java.net.http.HttpClient`, Jackson 3 (`tools.jackson`).
+- Java 21, Spring Boot 4.2 (с 31.12.2026, до этого 3.4.1), Spring AI 2.1 (только MCP-сервер), Maven, PostgreSQL 17 в Docker Compose, Liquibase (spring-boot-starter-liquibase), JdbcClient (без JPA), Jsoup 1.18.3, `java.net.http.HttpClient`, Jackson 3 (`tools.jackson`).
 - Пакеты: `dev.bikemonitor` (точка входа), `crawl`, `skelbiu`, `listing`, `telegram`, `alert` и `eval` с подпакетами `text`, `component`, `attribute`, `prefilter` (правила, Phase 2).
 - Веб-страница (`frontend/`, React, TypeScript, Vite): список подходящих и неясных велосипедов, карточка каждого, свои отметки и заметки, сравнение 2–4 велосипедов, http://localhost:8090, только на этом компьютере. Данные отдаёт `web/BikeController` через `alert/BikePageService`. Записываются только отметки и заметки (`BikeMarkRepository`, таблица `bike_mark`); на правила и Telegram они не влияют. Фото показываются по ссылке и не сохраняются. Подробности: `PROJECT_OVERVIEW.md`, «Web page».
 - Пользователь работает на Windows в PowerShell. Запуск: `docker compose up -d --build` (приложение и база) или `mvn spring-boot:run` из корня проекта. Одновременно работает только одна копия (`SingleInstance`).
@@ -196,6 +196,7 @@ Size Evaluator (порядок: диапазон роста объявления
 Golden dataset из 50 объявлений (реальные тексты без персональных данных; ожидаемый JSON готовится вручную), сравнение 2-3 бесплатных моделей, метрики из раздела 14.2 спецификации, prompt injection тесты, настройка порогов, фиксация версий модели и промпта.
 
 ### MCP (учебная часть, неделя про MCP в Rocket Software academy)
+- **Сервер сделан 31.12.2026 (R11, шаг 1)** внутри приложения, пакет `mcp`, спецификация MCP 2026-07-28, только чтение; заметки владельца не передаются. Описание: `PROJECT_OVERVIEW.md`, "MCP server". Клиент (`bike-agent`) не сделан. Ниже исходный план.
 - `bike-mcp-server` (Java): tools `search_listings`, `get_listing`, `price_history`, `similar_listings`, `top_deals`; resource `criteria://current` и `listing://{id}`; prompt `review_new_listings`; пользователь БД только на чтение, без инструмента произвольного SQL, транспорт stdio, затем Streamable HTTP с авторизацией.
 - `bike-agent` (Java): собственный MCP-клиент: `initialize`, `tools/list`, перевод схем инструментов для API модели, цикл tool use (`tool_use` → `tools/call` → `tool_result`), лимит итераций, логирование вызовов, обработка ошибок, чтение resource с критериями.
 - Описания продавцов остаются недоверенным текстом (prompt injection); оценка и извлечение выполняются отдельной задачей без инструментов, агент и сервер только читают готовые результаты. Любые записи через MCP только узкие (`save_note`) с ручным подтверждением.

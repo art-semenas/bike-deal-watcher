@@ -4,6 +4,7 @@ import dev.bikemonitor.alert.AlertRules.Outcome;
 import dev.bikemonitor.alert.BikeMarkRepository.BikeMark;
 import dev.bikemonitor.alert.BikeMarkRepository.Mark;
 import dev.bikemonitor.crawl.CrawlProperties;
+import dev.bikemonitor.eval.attribute.ListingInput;
 import dev.bikemonitor.eval.prefilter.BuyerProperties;
 import dev.bikemonitor.eval.prefilter.CheckStatus;
 import dev.bikemonitor.eval.prefilter.EvalRepository;
@@ -45,6 +46,7 @@ class BikePageServiceTest {
     private final AlertRepository repository = mock(AlertRepository.class);
     private final BikePageRepository pages = mock(BikePageRepository.class);
     private final BikeMarkRepository marks = mock(BikeMarkRepository.class);
+    private final EvalRepository evals = mock(EvalRepository.class);
     private final BikePageService service = service();
 
     private BikePageService service() {
@@ -56,7 +58,7 @@ class BikePageServiceTest {
                 new BigDecimal("800"), MechanicalDiscPolicy.REJECT, MechanicalDiscPolicy.ACCEPT, MechanicalDiscPolicy.REVIEW, List.of(GRAVEL));
         PreFilter preFilter = new PreFilter(buyer.toProfile());
         return new BikePageService(repository, pages, marks, new AlertRules(tp, cp, preFilter), tp, cp, buyer,
-                new MarketPrices(mock(EvalRepository.class), preFilter, buyer), new Scorer(new ScoreProperties(25, 20, 20, 15, 10, 5)));
+                new MarketPrices(evals, preFilter, buyer), new Scorer(new ScoreProperties(25, 20, 20, 15, 10, 5)));
     }
 
     private static AlertRepository.Candidate bike(long id, String title, String price, String description) {
@@ -123,6 +125,51 @@ class BikePageServiceTest {
         assertTrue(card.toCheck().contains("износ цепи и кассеты"), card.toCheck().toString());
         assertEquals(prices, card.prices());
         assertTrue(service.card(2, NOW).isEmpty());
+    }
+
+    @Test
+    void explainsARejectedBikeOnlyWhenAskedForAnyBike() {
+        var mechanical = bike(1, "Kona gravel", "700", GREAT.replace("Hidrauliniai", "Mechaniniai"));
+        onSale(mechanical);
+        when(repository.byIds(List.of(1L))).thenReturn(List.of(mechanical));
+
+        assertTrue(service.card(1, NOW).isEmpty());
+        BikePageService.Card card = service.anyCard(1, NOW).orElseThrow();
+
+        assertEquals(Outcome.DROP, card.bike().outcome());
+        assertEquals("механические", card.checks().stream().filter(c -> c.status() == CheckStatus.FAIL).findFirst().orElseThrow().text());
+        assertTrue(service.anyCard(2, NOW).isEmpty());
+        assertTrue(service.prices(2, NOW).isEmpty());
+    }
+
+    @Test
+    void doesNotJudgeABikeBeforeItsPageIsRead() {
+        when(repository.byIds(List.of(1L))).thenReturn(List.of(new AlertRepository.Candidate(1, "active", "https://x/1", "Kona gravel",
+                new BigDecimal("700"), null, "EUR", "Vilnius", List.of(), null, List.of(GRAVEL), false, Map.of(), null, NOW)));
+
+        assertTrue(service.anyCard(1, NOW).isEmpty());
+    }
+
+    @Test
+    void listsTheSimilarBikesBehindTheMedian() {
+        onSale(bike(1, "Cube Nuroad L", "700", GREAT + ", aliuminio rėmas"));
+        List<ListingInput> market = new java.util.ArrayList<>();
+        for (long id = 10; id < 15; id++) {
+            market.add(new ListingInput(id, null, "Cube Nuroad nr " + id, null, new BigDecimal(id * 100), "EUR", null, GRAVEL,
+                    List.of("Naudotas"), Map.of("Rėmo medžiaga", "Aliuminis")));
+        }
+        when(evals.pricedListings(any())).thenReturn(market);
+        when(repository.byIds(List.of(10L, 11L, 12L, 13L, 14L))).thenReturn(List.of(bike(10, "Cube Nuroad nr 10", "1000", null),
+                bike(11, "Cube Nuroad nr 11", "1100", null)));
+        when(pages.extras(any())).thenReturn(Map.of(11L, new BikePageRepository.Extra(null, NOW, true)));
+
+        BikePageService.PriceContext p = service.prices(1, NOW).orElseThrow();
+
+        assertEquals(new BigDecimal("1200"), p.median());
+        assertEquals(5, p.count());
+        assertEquals("Cube Nuroad", p.model());
+        assertEquals(Map.of(10L, false, 11L, true), p.similar().stream()
+                .collect(java.util.stream.Collectors.toMap(BikePageService.SimilarBike::id, BikePageService.SimilarBike::removed)));
     }
 
     @Test

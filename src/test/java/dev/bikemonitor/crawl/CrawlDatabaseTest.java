@@ -155,6 +155,8 @@ class CrawlDatabaseTest {
                 VALUES (:old, :old, 'full', :cat, 'ok'), (:now, :now, 'full', :cat, 'failed'), (:now, :now, 'full', :other, 'ok')
                 """).param("old", now.minusHours(3)).param("now", now).param("cat", GRAVEL).param("other", CITY).update();
 
+        assertEquals(id, pages.idOfAd(jdbc.sql("SELECT external_id FROM listing WHERE id = :id").param("id", id).query(Long.class).single()).orElseThrow());
+        assertTrue(pages.idOfAd(987654).isEmpty());
         BikePageRepository.Extra extra = pages.extras(List.of(id)).get(id);
         assertEquals("https://skelbiu-img.dgn.lt/1/a.jpg", extra.imageUrl());
         assertEquals(now.toEpochSecond(), extra.lastSeen().toEpochSecond());
